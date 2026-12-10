@@ -708,7 +708,7 @@
         <div class="sp-stat"><b>${unpaid.length}</b>Not paid</div>
         <div class="sp-stat" style="${proofs.length ? 'border-color:var(--warn)' : ''}"><b>${proofs.length}</b>Payment to check</div>
         <div class="sp-stat"><b>${ready.length}</b>Ready to collect</div></div>
-        <div class="sp-links"><a href="${esc(OD.sheetUrl)}">WOAH Shop sheet ↗</a><button target="_self" onclick="odReceipt(odFiltered().map(o => o.order))" title="One receipt per page for the orders in the list below">Print receipts</button><button target="_self" onclick="loadOrders()">Refresh</button></div></div>
+        <div class="sp-links"><a href="${esc(OD.sheetUrl)}">WOAH Shop sheet ↗</a><button target="_self" onclick="odReceipt(odFiltered().map(o => o.order))" title="One receipt per page for the orders in the list below">Print receipts</button><button target="_self" onclick="odPickup('shanti')" title="Open orders to collect at Shanti House: printable list and CSV">Pick-up: Shanti House · ${odPickList('shanti').length}</button><button target="_self" onclick="odPickup('market')" title="Open orders to collect at the farmers market (Spirit Friday): printable list and CSV">Pick-up: Farmers market · ${odPickList('market').length}</button><button target="_self" onclick="loadOrders()">Refresh</button></div></div>
         ${needRows ? `<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:700">Pre-orders to get: ${Object.values(need).reduce((a, b) => a + b, 0)} items <a href="#" target="_self" onclick="event.preventDefault();setTab('pre')" style="font-weight:500;margin-left:6px">open Pre-orders tab →</a></summary><table class="need"><tr><th>Product</th><th>Option</th><th style="text-align:right">Qty</th></tr>${needRows}</table></details>` : ''}
         <div class="od-bar"><input type="search" placeholder="Search name, order number, email or phone" value="${esc(OQ)}" oninput="OQ=this.value;drawOrdersList()"></div>
         <div class="sp-seg">${filters.map(([k, l, c]) => `<button target="_self" class="${OF === k ? 'on' : ''}" onclick="setOF('${k}')">${l} · ${c}</button>`).join('')}</div>
@@ -774,6 +774,67 @@
   }
   /* printable receipts: shown on this page (no new tab, so it works in the phone app too), one per page when printed */
   let RC = null;
+  function odAt(o, spot) { const c = String(o.collect || ''), k = (OD.settings || {}).collect || {}; return spot === 'market' ? (c === k.spirit || /spirit|farmer|market/i.test(c)) : (c === k.shanti || /shanti/i.test(c)); }
+  function odPickList(spot) { return OD.orders.filter(o => o.status !== 'Cancelled' && o.status !== 'Collected' && odAt(o, spot)).sort((a, b) => String(a.name).localeCompare(String(b.name))); }
+  // printable pick-up sheet (and CSV) for one collection spot
+  function odPickup(spot) {
+    const os = odPickList(spot), label = spot === 'market' ? 'Farmers market' : 'Shanti House';
+    if (!os.length) { alert('No open orders to collect at ' + label + '.'); return; }
+    let ov = document.getElementById('rcOv');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'rcOv'; document.body.appendChild(ov); }
+    ov.innerHTML = '<div class="rc-box"><div class="rc-bar"><b>Making the list…</b></div></div>';
+    ov.style.display = 'flex';
+    odLogo().then(logo => {
+      RC = odPickupParts(os, label, logo);
+      const name = 'WOAH pick-up list ' + label;
+      const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name)}</title><style>body{margin:0;background:#eef2f4}${RC.css}</style></head><body>${RC.body}</body></html>`;
+      ov.innerHTML = `<div class="rc-box"><div class="rc-bar"><b>${label}: ${os.length} order${os.length > 1 ? 's' : ''}</b><span style="flex:1"></span>
+        <button target="_self" class="main" onclick="odPrint()">Print / Save as PDF</button>
+        <a class="btn" id="rcCsv" download="${esc(name)}.csv">Download CSV</a><button target="_self" onclick="document.getElementById('rcOv').style.display='none'">Close</button></div>
+        <iframe id="rcFrame" title="Pick-up list"></iframe></div>`;
+      document.getElementById('rcFrame').srcdoc = page;
+      document.getElementById('rcCsv').href = URL.createObjectURL(new Blob(['﻿' + odPickupCsv(os)], { type: 'text/csv;charset=utf-8' }));
+    });
+  }
+  function odPickupCsv(os) {
+    const q = v => { v = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const pay = o => o.paid === 'Yes' ? 'Paid' : o.paid === 'Proof sent' ? 'Check payment' : 'Not paid';
+    const rows = [['Order', 'Name', 'Phone', 'Email', 'Items', 'Payment', 'Method', 'Total', 'Still to pay', 'Status', 'Collect at']];
+    os.forEach(o => rows.push([o.order, o.name, o.phone ? '+' + o.phone : '', o.email || '', o.items.map(i => i.qty + ' x ' + i.product + (opt(i) ? ' (' + opt(i) + ')' : '')).join('; '), pay(o), o.pay || '', o.total, o.paid === 'Yes' ? 0 : o.total, o.status, o.collect || '']));
+    return rows.map(r => r.map(q).join(',')).join('\r\n');
+  }
+  function odPickupParts(os, label, logo) {
+    const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const pay = o => o.paid === 'Yes' ? 'Paid' : o.paid === 'Proof sent' ? 'Check payment' : 'Not paid';
+    const need = {};
+    os.forEach(o => o.items.forEach(i => { if (i.status === 'Cancelled' || i.status === 'Collected') return; const k = i.product + (opt(i) ? ' · ' + opt(i) : ''); need[k] = (need[k] || 0) + i.qty; }));
+    const owed = os.filter(o => o.paid !== 'Yes').reduce((a, o) => a + (Number(o.total) || 0), 0);
+    const bring = Object.keys(need).sort().map(k => `<tr><td>${esc(k)}</td><td class="n">${need[k]}</td></tr>`).join('');
+    const rows = os.map(o => `<tr><td class="bx"><i></i></td><td class="no">${esc(o.order)}</td>
+      <td><b>${esc(o.name)}</b>${o.phone ? '<br><span class="mu">+' + esc(o.phone) + '</span>' : ''}</td>
+      <td>${o.items.map(i => `${i.qty} × ${esc(i.product)}${opt(i) ? ' <span class="mu">' + esc(opt(i)) + '</span>' : ''}${i.type === 'Pre-order' ? ' <span class="tag">pre-order</span>' : ''}`).join('<br>')}${o.status === 'Waiting for stock' ? '<br><span class="tag">waiting for stock</span>' : ''}</td>
+      <td class="${o.paid === 'Yes' ? 'ok' : 'due'}">${pay(o)}${o.paid === 'Yes' ? '' : '<br>' + rp(o.total)}</td></tr>`).join('');
+    const css = `.rcp{font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#14262e;padding:1px 12px}
+      .rcp *{font-family:inherit !important;letter-spacing:normal;text-transform:none} .rcp b{color:#14262e !important}
+      .rcp .pk{background:#fff;max-width:900px;margin:20px auto;padding:26px 28px;border-radius:12px;box-sizing:border-box}
+      .rcp .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:2px solid #14262e;padding-bottom:12px;margin-bottom:14px}
+      .rcp .hd img{height:54px} .rcp .h1{font-size:22px;font-weight:700;text-align:right} .rcp .mu{color:#5d7079;font-size:12px} .rcp .hd .mu{font-size:13px;text-align:right}
+      .rcp .sum{margin:0 0 14px;font-size:14px} .rcp h3{font-size:13px;margin:14px 0 6px;text-transform:uppercase !important;letter-spacing:.04em !important;color:#5d7079}
+      .rcp table{width:100%;border-collapse:collapse;font-size:13px} .rcp thead{display:table-header-group}
+      .rcp th{text-align:left;font-size:11px;font-weight:600;text-transform:uppercase !important;letter-spacing:.04em !important;color:#5d7079;border-bottom:1px solid #14262e;padding:6px 5px}
+      .rcp td{padding:7px 5px;border-bottom:1px solid #d5dee2;vertical-align:top;color:#14262e} .rcp tr{break-inside:avoid;page-break-inside:avoid} .rcp .n{text-align:right;white-space:nowrap}
+      .rcp .bx{width:26px} .rcp .bx i{display:inline-block;width:15px;height:15px;border:2px solid #14262e;border-radius:3px} .rcp .no{white-space:nowrap;font-weight:700}
+      .rcp .ok{color:#1f7a4d;font-weight:700;white-space:nowrap} .rcp .due{color:#b3261e;font-weight:700;white-space:nowrap}
+      .rcp .tag{font-size:10px !important;border:1px solid #c9a227 !important;color:#8a6d00 !important;background:none !important;border-radius:4px !important;padding:0 4px !important}
+      .rcp .bring{max-width:420px;margin-bottom:6px}
+      @media print{.rcp{padding:0}.rcp .pk{margin:0 auto;border-radius:0;padding:6mm 4mm;max-width:none}}`;
+    const body = `<div class="rcp"><section class="pk">
+      <div class="hd">${logo ? `<img src="${logo}" alt="WOAH Festival">` : '<b>WOAH Festival</b>'}<div><div class="h1">Pick-up list: ${esc(label)}</div><div class="mu">${esc(today)}</div></div></div>
+      <p class="sum"><b>${os.length}</b> order${os.length > 1 ? 's' : ''} to hand out${owed ? ` · <b>${rp(owed)}</b> still to be paid` : ''}</p>
+      <h3>Bring</h3><table class="bring"><tr><th>Item</th><th class="n">Qty</th></tr>${bring}</table>
+      <h3>Orders</h3><table><thead><tr><th></th><th>Order</th><th>Name</th><th>Items</th><th>Payment</th></tr></thead>${rows}</table></section></div>`;
+    return { css, body };
+  }
   function odReceipt(ids) {
     const os = ids.map(id => OD.orders.find(o => o.order === id)).filter(Boolean);
     if (!os.length) { alert('No orders in this list.'); return; }
