@@ -110,14 +110,21 @@
     const active = items.filter(x => !(x.snoozeUntil > now));
     const noOwner = active.filter(x => !x.claimedBy && (x.to || []).length === 1 && x.to[0] === ADMIN);
     const queue = active.filter(x => !noOwner.includes(x)).sort((a, b) => urgency(b) - urgency(a));
+    const promised = MINE_ONLY ? [] : (((DATA && DATA.snap && DATA.snap.promised) || []).slice().sort((a, b) => a.last - b.last));
     let h = `<div class="htools"><div class="sub">Most urgent first. Buttons are done by Chris within about 5 minutes.</div>${mineToggle()}</div>`;
     h += sentSection(allUs.filter(x => !MINE_ONLY || !me || (x.to || []).includes(me) || x.claimedBy === me), false);
     h += section('No owner', noOwner, 'No topic fitted, so these only went to David. Claim one or pass it to the right person.', item, me);
     h += section('Queue', queue, '', item, me);
+    h += section('We promised to follow up', promised, 'Our last email in these promised something ("we\'ll get back to you"…). Open the email and follow up from there.', promisedItem, me);
     h += section('Snoozed', snoozed, 'No reminders until the date shown.', item, me);
-    if (!items.length) h += `<div class="empty">${MINE_ONLY ? 'Nothing waiting on you.' : 'Nothing waiting. Nice.'}</div>`;
+    if (!items.length && !promised.length) h += `<div class="empty">${MINE_ONLY ? 'Nothing waiting on you.' : 'Nothing waiting. Nice.'}</div>`;
     p.innerHTML = h;
   }
+  const promisedItem = x => {
+    const d = days(x.last);
+    return `<div class="hitem ${d >= 7 ? 'u-bad' : d >= 3 ? 'u-warn' : ''}"><div class="top"><div>${links(x)}</div><div class="${ageClass(x.last, 3, 7)}" style="white-space:nowrap">${agoText(x.last)}</div></div>
+      <div class="meta">Last email from ${esc(x.from)} · promised something</div></div>`;
+  };
 
   // gone quiet, waiting, reminder set
   function renderThem(p) {
