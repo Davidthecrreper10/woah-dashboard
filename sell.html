@@ -231,7 +231,8 @@
 <script src="common.js?v=15"></script>
 <script src="extras.js?v=3"></script>
 <script src="phone.js?v=7"></script>
-<script src="practice.js?v=5"></script>
+<script src="practice.js?v=6"></script>
+<script src="receipts.js?v=1"></script>
 <script>
   /* state */
   /* POS settings from Control (default on) */
@@ -616,31 +617,48 @@
   function drawCollect() {
     if (!ORD) { document.getElementById('view').innerHTML = '<div class="card">Loading orders…</div>'; return; }
     document.getElementById('view').innerHTML = `
-      <div class="ps-tool"><input class="ps-in search" type="search" placeholder="Search name, order number or phone" value="${esc(OQ)}" oninput="OQ=this.value;drawCollectList()"><button target="_self" onclick="ORD=null;loadOrders()">Refresh</button></div>
+      <div class="ps-tool"><input class="ps-in search" type="search" placeholder="Search name, order number or phone" value="${esc(OQ)}" oninput="OQ=this.value;drawCollectList()"><button target="_self" onclick="ORD=null;loadOrders()">Refresh</button><button target="_self" id="colRcAll" onclick="colReceipts()">Print receipts</button></div>
       <p class="ps-note" style="margin-bottom:12px">Open orders from the website and stall pre-orders. Take the payment and/or hand the items over. Works anywhere, e.g. at Shanti House.</p>
       <div class="ps-list" id="oList"></div>`;
     drawCollectList();
   }
+  function colList() { const q = OQ.toLowerCase().trim(); return ORD.filter(o => !q || [o.order, o.name, o.email, o.phone].join(' ').toLowerCase().includes(q)); }
+  function colReceipts() { rcShow(colList()); }
+  function colReceipt(id) { rcShow([ORD.find(x => x.order === id)]); }
   function drawCollectList() {
-    const q = OQ.toLowerCase().trim(), list = ORD.filter(o => !q || [o.order, o.name, o.email, o.phone].join(' ').toLowerCase().includes(q));
+    const list = colList(), rb = document.getElementById('colRcAll'); if (rb) rb.textContent = 'Print receipts · ' + list.length;
     document.getElementById('oList').innerHTML = list.length ? list.map(o => {
       const paid = o.paid === 'Yes', wait = o.items.some(i => i.status === 'Waiting for stock');
       return `<div class="oc"><div class="h"><div><b>${esc(o.order)}</b> · ${esc(o.name)}<div class="sub">${o.phone ? '+' + esc(o.phone) + ' · ' : ''}${esc(o.collect)}</div></div>
           <span class="pill ${o.status === 'Ready to collect' ? 'ok' : wait ? 'warn' : ''}">${esc(o.status)}</span></div>
         ${o.items.filter(i => i.status !== 'Cancelled').map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)} <span class="sub">${esc(optText(i))}</span>${i.type === 'Pre-order' ? ' <span class="pill warn">pre-order</span>' : ''}</span><span>${rp(i.price * i.qty)}</span></div>`).join('')}
         <div class="ft"><b>${rp(o.total)}</b><span class="pill ${paid || o.paid === 'Proof sent' ? 'ok' : 'bad'}">${paid ? 'Paid' : o.paid === 'Proof sent' ? 'Paid online' : 'Not paid'}</span><span class="sub">${esc(o.pay)}</span>${o.proof ? `<a href="${esc(o.proof)}">Screenshot ↗</a>` : ''}</div>
-        <div class="acts"><button target="_self" class="btn-main" onclick="openCollect('${esc(o.order)}')">${paid ? 'Hand over' : 'Take payment / hand over'}</button></div></div>`;
+        <div class="acts"><button target="_self" class="btn-main" onclick="openCollect('${esc(o.order)}')">${paid ? 'Hand over' : 'Take payment / hand over'}</button><button target="_self" onclick="colReceipt('${esc(o.order)}')">Receipt</button></div></div>`;
     }).join('') : '<div class="card">No open orders here.</div>';
   }
   let COL = null;
   function openCollect(id) {
     const o = ORD.find(x => x.order === id); if (!o) return;
     const paid = o.paid === 'Yes' || o.paid === 'Proof sent', wait = o.items.some(i => i.status === 'Waiting for stock');   /* paid online (screenshot sent) = no payment step here */
-    COL = { o, take: !paid, hand: !wait, method: '', got: '', photo: false, err: '' };
+    COL = { o, take: !paid, hand: !wait, method: '', got: '', photo: false, err: '', px: {}, edit: false, why: '', don: 0, donOther: false };
     SHEET = 'collect'; drawCollectSheet(); openSheet();
   }
+  function colEd() { const o = COL.o; return COL.take && !(o.paid === 'Yes' || o.paid === 'Proof sent'); }
+  function colPx(i, k) { return colEd() && COL.px[k] !== undefined ? (Number(String(COL.px[k]).replace(/\D/g, '')) || 0) : i.price; }
+  function colSum() { return COL.o.items.reduce((a, i, k) => i.status === 'Cancelled' ? a : a + colPx(i, k) * i.qty, 0); }
+  function colDonAmt() { return colEd() ? (Number(COL.don) || 0) : 0; }
+  function colPxIn(k, v) { COL.px[k] = v; COL.err = ''; keepFocus(drawCollectSheet); }
+  function colSetDon(v) { COL.don = v === 'other' ? COL.don : v; COL.donOther = v === 'other'; COL.err = ''; drawCollectSheet(); if (v === 'other') { const e = document.getElementById('coldon'); if (e) e.focus(); } }
+  function colDonIn(v) { COL.don = Number(String(v).replace(/\D/g, '')) || 0; COL.err = ''; keepFocus(drawCollectSheet); }
+  function colDonHTML() {
+    const d = Number(COL.don) || 0, chip = (v, l) => `<button target="_self" class="chip ${(!COL.donOther && d === v) ? 'on' : ''}" onclick="colSetDon(${v})">${l}</button>`;
+    return `<div class="sh-sec"><div class="lbl">Donation (optional)</div>
+      <div class="chips">${chip(0, 'No thanks')}${[10000, 25000, 50000, 100000].map(v => chip(v, rp(v))).join('')}<button target="_self" class="chip ${COL.donOther ? 'on' : ''}" onclick="colSetDon('other')">Other</button></div>
+      ${COL.donOther ? `<input class="ps-in" id="coldon" inputmode="numeric" placeholder="Amount in Rp" value="${d || ''}" oninput="colDonIn(this.value)" style="margin-top:8px">` : ''}
+      ${d ? `<div class="ps-note">${rp(d)} donation, added to the total. It's listed in "All donations" on Sales &amp; check (not in Dom's sheet).</div>` : ''}</div>`;
+  }
   function drawCollectSheet() {
-    const o = COL.o, paid = o.paid === 'Yes' || o.paid === 'Proof sent', online = o.paid === 'Proof sent', tot = o.total, m = COL.method;
+    const o = COL.o, paid = o.paid === 'Yes' || o.paid === 'Proof sent', online = o.paid === 'Proof sent', ed = colEd(), sum = colSum(), don = colDonAmt(), tot = sum + don, m = COL.method;
     let box = '';
     if (COL.take && m === 'cash') { const got = Number(String(COL.got).replace(/\D/g, '')) || 0, ch = got - tot; box = `<div class="ps-lbl">Cash received (optional)</div><input class="ps-in" id="colgot" inputmode="numeric" placeholder="${tot}" value="${esc(COL.got)}" oninput="COL.got=this.value;keepFocus(drawCollectSheet)">${got ? `<div class="change ${ch < 0 ? 'bad' : ''}">${ch < 0 ? 'Still missing' : 'Change to give back'}<b>${rp(Math.abs(ch))}</b></div>` : ''}`; }
     if (COL.take && m === 'qris') box = `<div class="payinfo"><img src="${QRIS_IMG}" alt="WOAH QRIS"><div class="amt">${rp(tot)}</div>${photoBox(COL)}</div>`;
@@ -648,13 +666,21 @@
     if (COL.take && m === 'transfer') box = `<div class="payinfo">${D.settings.bank ? `<div class="bank">${esc(D.settings.bank)}</div>` : ''}<div class="amt">${rp(tot)}</div>${photoBox(COL)}</div>`;
     const sc = document.getElementById('sheet').scrollTop;
     document.getElementById('sheet').innerHTML = sheetHead(esc(o.order) + ' · ' + esc(o.name), esc(o.collect) + ' · ' + (online ? 'paid online (' + esc(o.pay) + ')' : paid ? 'already paid (' + esc(o.pay) + ')' : 'not paid yet'))
-      + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${o.items.filter(i => i.status !== 'Cancelled').map(i => `<div class="cl"><div class="ln">${i.qty} × ${esc(i.product)} <div class="o">${esc(optText(i))} · ${esc(i.status)}</div></div><div class="pr">${rp(i.price * i.qty)}</div></div>`).join('')}</div>
+      + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${o.items.map((i, k) => {
+        if (i.status === 'Cancelled') return '';
+        const np = colPx(i, k), chg = np !== i.price, canEd = ed && COL.edit && i.type !== 'Donation';
+        return `<div class="cl"><div class="ln">${i.qty} × ${esc(i.product)} <div class="o">${esc(optText(i))}${optText(i) ? ' · ' : ''}${esc(i.status)}${canEd ? ' · price each' : ''}</div></div>
+          <div class="pr">${canEd ? `<input class="ps-in" id="px${k}" inputmode="numeric" value="${esc(COL.px[k] !== undefined ? COL.px[k] : i.price)}" oninput="colPxIn(${k},this.value)" style="width:118px;font-size:14px;padding:8px 10px;text-align:right">` : (chg ? `<s class="sub">${rp(i.price * i.qty)}</s> ` : '') + rp(np * i.qty)}</div></div>`;
+      }).join('')}
+      ${ed ? `<div style="margin-top:8px"><button target="_self" class="chip" onclick="COL.edit=!COL.edit;drawCollectSheet()">${COL.edit ? 'Done editing prices' : 'Price changed? Edit prices'}</button></div>
+      ${COL.edit && o.items.some((i, k) => i.status !== 'Cancelled' && colPx(i, k) !== i.price) ? `<input class="ps-in" placeholder="Why did the price change? (optional)" value="${esc(COL.why)}" oninput="COL.why=this.value" style="margin-top:8px">` : ''}` : ''}</div>
       ${paid ? `<div class="sh-sec"><div class="paidline">✓ ${online ? 'Paid online (' + esc(o.pay) + '). Nothing to pay here, just hand over the items.' : 'Already paid (' + esc(o.pay) + '). Nothing to pay here.'}</div></div>` : `<div class="sh-sec"><label class="tick"><input type="checkbox" ${COL.take ? 'checked' : ''} onchange="COL.take=this.checked;drawCollectSheet()"> Take payment now</label>
         ${COL.take ? `<div class="pays" style="margin-top:10px">${[['cash', 'Cash'], ['qris', 'QRIS'], ['xendit', 'Card (Xendit)'], ['transfer', 'Transfer']].filter(x => payOn(x[0])).map(([k, l]) => `<button target="_self" class="${m === k ? 'on' : ''}" onclick="COL.method='${k}';COL.photo=false;drawCollectSheet()">${l}</button>`).join('')}</div>${box}` : ''}</div>`}
+      ${ed ? colDonHTML() : ''}
       <div class="sh-sec"><label class="tick"><input type="checkbox" ${COL.hand ? 'checked' : ''} onchange="COL.hand=this.checked;drawCollectSheet()"> Hand over the items now (Collected)</label>
       ${COL.hand && o.items.some(i => i.status === 'Waiting for stock') ? '<div class="warnline">Some items are still "Waiting for stock". Only tick this if you\'re really giving them the items.</div>' : ''}</div>
       <div class="badline">${esc(COL.err)}</div>
-      <div class="sh-f"><div class="tot">Total<b>${rp(tot)}</b></div><button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="doCollect()">${BUSY ? 'Saving…' : 'Confirm'}</button></div>`;
+      ${don ? `<div class="ps-note">Items ${rp(sum)} + donation ${rp(don)}</div>` : ''}<div class="sh-f"><div class="tot">Total<b>${rp(tot)}</b></div><button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="doCollect()">${BUSY ? 'Saving…' : 'Confirm'}</button></div>`;
     document.getElementById('sheet').scrollTop = sc;
   }
   function doCollect(force) {
@@ -662,17 +688,48 @@
     if (!take && !COL.hand) { COL.err = 'Tick "Take payment" or "Hand over".'; drawCollectSheet(); return; }
     if (take && !COL.method) { COL.err = 'Pick how they paid.'; drawCollectSheet(); return; }
     if (take && PHOTO.includes(COL.method) && !COL.photo) { COL.err = 'Take a photo of the payment with your phone and tick the box.'; drawCollectSheet(); return; }
-    if (take && COL.method === 'cash' && COL.got && (Number(String(COL.got).replace(/\D/g, '')) || 0) < COL.o.total) { COL.err = 'The cash received is less than the total.'; drawCollectSheet(); return; }
+    const prices = {}, o = COL.o;
+    if (take) {
+      for (let k = 0; k < o.items.length; k++) {
+        const i = o.items[k]; if (COL.px[k] === undefined || i.status === 'Cancelled' || i.type === 'Donation') continue;
+        const raw = String(COL.px[k]).replace(/\D/g, ''), np = Number(raw);
+        if (!raw || np > 10000000) { COL.err = 'Check the price for ' + i.product + '.'; COL.edit = true; drawCollectSheet(); return; }
+        if (np !== i.price) prices[k] = np;
+      }
+      if ((Number(COL.don) || 0) > 10000000) { COL.err = 'That donation is too big. Check the amount.'; drawCollectSheet(); return; }
+    }
+    const don = take ? Number(COL.don) || 0 : 0, grand = colSum() + don;
+    if (take && COL.method === 'cash' && COL.got && (Number(String(COL.got).replace(/\D/g, '')) || 0) < grand) { COL.err = 'The cash received is less than the total.'; drawCollectSheet(); return; }
     BUSY = true; COL.err = ''; drawCollectSheet();
-    call({ action: 'posCollect', order: COL.o.order, take, pay: COL.method, photo: !!COL.photo, collect: COL.hand, force: !!force }).then(r => {
-      BUSY = false; if (r.day) DAY = r.day; closeSheet();
+    const body = { action: 'posCollect', order: o.order, take, pay: COL.method, photo: !!COL.photo, collect: COL.hand, force: !!force };
+    if (Object.keys(prices).length) { body.prices = prices; if (COL.why.trim()) body.why = COL.why.trim(); }
+    if (don) body.donation = don;
+    call(body).then(r => {
+      BUSY = false; if (r.day) DAY = r.day;
       toast(r.order + (r.took ? ' paid' : '') + (r.took && r.handed ? ' and' : '') + (r.handed ? ' handed over' : ''));
+      colDone(r, prices, don);
       ORD = null; loadOrders();
     }).catch(e => {
       BUSY = false;
       if (/Hand over anyway/.test(e.message) && confirm(e.message)) return doCollect(true);
       COL.err = e.message; drawCollectSheet();
     });
+  }
+
+  let COLRC = null;
+  function colDone(r, prices, don) {
+    const o = COL.o, took = !!r.took, txt = { cash: 'Cash', qris: 'QRIS', xendit: 'Card (Xendit)', transfer: 'Bank transfer' }[COL.method];
+    const items = o.items.map((i, k) => prices[k] !== undefined ? Object.assign({}, i, { price: prices[k] }) : Object.assign({}, i));
+    if (don) items.push({ product: 'Donation', colour: '', fit: '', size: '', qty: 1, price: don, type: 'Donation', status: r.handed ? 'Collected' : 'Received' });
+    COLRC = Object.assign({}, o, { items, total: items.reduce((a, i) => i.status === 'Cancelled' ? a : a + i.price * i.qty, 0) });
+    if (took) { COLRC.paid = 'Yes'; COLRC.pay = txt + ' (at pick-up)'; }
+    if (r.handed) COLRC.status = 'Collected';
+    SHEET = 'done';
+    document.getElementById('sheet').innerHTML = sheetHead(esc(o.order) + ' · saved', esc(o.name))
+      + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${took ? `<div class="paidline">✓ Paid ${rp(COLRC.total)} (${esc(txt)})${don ? ' · includes a ' + rp(don) + ' donation' : ''}</div>` : ''}${r.handed ? '<div class="paidline">✓ Handed over</div>' : ''}
+        ${Object.keys(prices).length ? `<div class="ps-note">${Object.keys(prices).length} price${Object.keys(prices).length > 1 ? 's' : ''} changed. The new price is in the order and the Sales Tracker.</div>` : ''}</div>
+      <div class="sh-f"><button target="_self" onclick="rcShow([COLRC])">Print receipt</button><button target="_self" class="btn-main" onclick="closeSheet()">Done</button></div>`;
+    openSheet();
   }
 
   /* today: sales + end-of-day check */

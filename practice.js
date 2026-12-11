@@ -119,14 +119,25 @@ const SIM = (() => {
     const o = orders().find(x => x.order === id); if (!o) throw err('Order ' + id + ' not found.');
     if (take && o.paid === 'Yes') throw err('Order ' + id + ' is already marked paid.');
     if (hand && o.items.some(i => i.status === 'Waiting for stock') && !req.force) throw err('Some items are still "Waiting for stock". Hand over anyway?');
+    const adj = req.prices || {}, don = take ? Math.round(Number(req.donation) || 0) : 0;
+    if (!take && (Object.keys(adj).length || don)) throw err('A price change or donation goes with taking the payment.');
+    if (don < 0 || don > 10000000) throw err('Check the donation amount.');
     if (take) {
+      Object.keys(adj).forEach(k => {
+        const i = o.items[Number(k)], raw = String(adj[k]).replace(/\D/g, ''), np = Number(raw);
+        if (!i || i.status === 'Cancelled' || i.type === 'Donation') throw err('That item\'s price can\'t be changed.');
+        if (!raw || np > 10000000) throw err('Check the new price.');
+        i.price = np;
+      });
       o.paid = 'Yes'; o.pay = PAYTEXT[pay] + ' (at pick-up)';
-      addSale(id, 'Shop order', PAY[pay], me(), PHOTO.includes(pay) ? 'Payment photo on ' + me() + '\'s phone' : 'Buyer: ' + o.name,
-        o.items.map(i => ({ product: 'Shop order ' + id + ': ' + nm(i), item: '', qty: i.qty, amount: i.price * i.qty, discount: 0, reason: '', brand: brand(i.product), kind: 'Shop order', cancelled: false })));
+      const sale = o.items.filter(i => i.status !== 'Cancelled').map(i => ({ product: 'Shop order ' + id + ': ' + nm(i), item: '', qty: i.qty, amount: i.price * i.qty, discount: 0, reason: '', brand: brand(i.product), kind: 'Shop order', cancelled: false }));
+      if (don) { sale.push({ product: 'Donation', item: '', qty: 1, amount: don, discount: 0, reason: 'At pick-up', brand: '', kind: 'Donation', cancelled: false }); o.items.push({ product: 'Donation', colour: '', fit: '', size: '', qty: 1, price: don, type: 'Donation', status: 'Received' }); }
+      o.total = o.items.filter(i => i.status !== 'Cancelled').reduce((a, i) => a + i.price * i.qty, 0);
+      addSale(id, 'Shop order', PAY[pay], me(), PHOTO.includes(pay) ? 'Payment photo on ' + me() + '\'s phone' : 'Buyer: ' + o.name, sale);
     }
     if (hand) o.status = 'Collected';
     save();
-    return { ok: true, order: id, took: take, handed: hand, day: take ? dayOut() : null };
+    return { ok: true, order: id, took: take, handed: hand, day: take ? dayOut() : null, donation: don };
   }
   // practice: same preview, sending only marks them on this phone
   function domSend(b) {
