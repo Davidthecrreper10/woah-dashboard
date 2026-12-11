@@ -232,7 +232,7 @@ const SIM = (() => {
   // pre-order / shop / website order sales: qty, price paid, how they paid
   function editOrder(b, x, admin) {
     if (!admin && x.by.split(' + ')[0] !== me()) throw err('Only the person who sold it (or an admin) can edit this sale.');
-    if (x.dom) throw err('This sale is already in Dom\'s sheet, so it can\'t be edited here. Fix it in Dom\'s sheet by hand.');
+    if (x.dom && !admin) throw err('This sale is already in Dom\'s sheet. Ask an admin to edit it (their edit changes Dom\'s sheet too).');
     if (x.items.every(i => i.cancelled)) throw err('This sale is cancelled. Bring it back first, then edit it.');
     const why = String(b.why || '').trim(); if (why.length < 3) throw err('Say why you\'re editing this sale.');
     const e = b.edit || {}, LAB = { cash: 'CASH', qris: 'QRIS', xendit: 'CARD (XENDIT)', transfer: 'TRANSFER' }, pay = e.pay ? LAB[e.pay] : '';

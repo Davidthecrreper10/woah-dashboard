@@ -135,6 +135,12 @@
   .od-act { display: flex; gap: 6px; flex-wrap: wrap; }
   .od-act button { font-size: 12.5px; padding: 6px 10px; }
   .od-note { font-size: 13px; color: var(--muted); }
+  .od-ed { margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .od-ed input, .od-ed select { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; }
+  .od-ed .row { display: flex; gap: 6px; flex-wrap: wrap; } .od-ed .row > * { flex: 1; min-width: 80px; }
+  .od-ed label { font-size: 12px; color: var(--muted); display: block; } .od-ed .ln { border-top: 1px solid var(--line); padding-top: 8px; }
+  .od-ed .warn { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 600; }
+  .od-ed .err { color: var(--bad); font-size: 13px; font-weight: 600; }
   .od-act button.main { background: var(--brand); color: var(--on-brand, #fff); border-color: var(--brand); font-weight: 700; } .od-act button.main:disabled { opacity: .45; }
   .need { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 8px; }
   .need td, .need th { padding: 5px 8px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -459,7 +465,7 @@
   }
 
   // orders
-  let TAB = 'products', OD = null, OF = 'todo', PF = 'all', OQ = '', OBUSY = {}, OPAY = {};
+  let TAB = 'products', OD = null, OF = 'todo', PF = 'all', OQ = '', OBUSY = {}, OPAY = {}, OED = {};
   try { TAB = localStorage.getItem('woahShopTab') || 'products'; OF = localStorage.getItem('woahShopOF') || 'todo'; } catch (e) {}
   if (!['todo', 'unpaid', 'proof', 'ready'].includes(OF)) OF = 'todo';   // done orders live in Order history now
   function drawTabs() {
@@ -769,8 +775,9 @@
         ${o.status !== 'Ready to collect' ? `<button target="_self" onclick="odSet('${esc(o.order)}','ready')">Ready to collect</button>` : ''}
         <button target="_self" onclick="odSet('${esc(o.order)}','collected')">Collected</button>
         <button target="_self" onclick="odSet('${esc(o.order)}','cancel')">Cancel</button>`}
-        <button target="_self" onclick="odNote('${esc(o.order)}')">Note</button><button target="_self" onclick="odReceipt(['${esc(o.order)}'])">Receipt</button></div>
+        ${o.status !== 'Cancelled' ? `<button target="_self" onclick="odEdOpen('${esc(o.order)}')">Edit</button>` : ''}<button target="_self" onclick="odNote('${esc(o.order)}')">Note</button><button target="_self" onclick="odReceipt(['${esc(o.order)}'])">Receipt</button></div>
       ${OPAY[o.order] && !done && o.paid !== 'Yes' ? odPayHTML(o) : ''}
+      ${OED[o.order] && o.status !== 'Cancelled' ? odEdHTML(o) : ''}
     </div>`;
   }
   /* printable receipts: shown on this page (no new tab, so it works in the phone app too), one per page when printed */
@@ -919,6 +926,60 @@
     OBUSY[id] = 1; drawOrders();
     call({ action: 'posCollect', order: id, take: true, pay: s.method, photo: !!s.photo, collect: s.hand, force: !!force }).then(() => { OBUSY[id] = 0; OPAY[id] = null; return loadOrders(); })
       .catch(e => { OBUSY[id] = 0; if (/Hand over anyway/.test(e.message) && confirm(e.message)) return odPay(id, true); drawOrders(); alert(e.message); });
+  }
+  // edit anything on an order; the POS report and Dom's sheet follow
+  function odEdOpen(id) {
+    if (OED[id]) { OED[id] = null; drawOrdersList(); return; }
+    const o = OD.orders.find(x => x.order === id), lines = {};
+    o.items.forEach((i, k) => { if (i.status !== 'Cancelled' && i.type !== 'Donation') lines[k] = { colour: i.colour || '', fit: i.fit || '', size: i.size || '', qty: String(i.qty), price: String(i.price) }; });
+    OED[id] = { name: o.name, email: o.email, phone: o.phone, collect: o.collect, pay: '', why: '', err: '', lines };
+    drawOrdersList();
+  }
+  function odEdProd(i) { return D && (D.products || []).find(p => p.key === i.key || (!i.key && p.name === i.product)); }
+  function odEdVar(p, l) { return p && p.variants.find(v => (v.colour || '') === l.colour && (v.fit || '') === l.fit && (v.size || '') === l.size); }
+  function odEdSel(id, k, f, val) { OED[id].lines[k][f] = val; OED[id].err = ''; drawOrdersList(); }
+  function odEdHTML(o) {
+    const s = OED[o.order], id = esc(o.order), J = v => esc(JSON.stringify(v)), inDom = o.pos && (o.pos.state === 'sent' || o.pos.state === 'part');
+    const inp = (f, v, ph, mode) => `<input value="${esc(v)}" placeholder="${esc(ph)}" ${mode ? `inputmode="${mode}"` : ''} oninput="OED[${J(o.order)}].${f}=this.value">`;
+    const spots = [...new Set([...Object.values((OD.settings || {}).collect || {}), o.collect].filter(Boolean))];
+    const lineHTML = k => {
+      const i = o.items[k], l = s.lines[k], p = odEdProd(i), v = odEdVar(p, l);
+      const sel = f => { const vals = p ? [...new Set(p.variants.map(x => x[f] || ''))] : []; if (vals.length < 2 && (vals[0] || '') === l[f]) return l[f] ? `<span class="sub">${esc(l[f])}</span>` : '';
+        return `<select onchange="odEdSel(${J(o.order)},${k},'${f}',this.value)">${(vals.includes(l[f]) ? vals : [l[f], ...vals]).map(x => `<option value="${esc(x)}" ${x === l[f] ? 'selected' : ''}>${esc(x || '(none)')}</option>`).join('')}</select>`; };
+      return `<div class="ln"><b>${esc(i.product)}</b>${i.type === 'Pre-order' ? ' <span class="tag">pre-order</span>' : ''}
+        <div class="row" style="margin-top:6px">${sel('colour')}${sel('fit')}${sel('size')}</div>
+        ${p && !v ? '<div class="err">That colour / fit / size isn\'t in Dom\'s sheet.</div>' : ''}
+        <div class="row" style="margin-top:6px"><label>Qty<input value="${esc(l.qty)}" inputmode="numeric" oninput="OED[${J(o.order)}].lines[${k}].qty=this.value"></label>
+          <label>Price each (Rp)${v && v.price ? ` · list ${rp(v.price)}` : ''}<input value="${esc(l.price)}" inputmode="numeric" oninput="OED[${J(o.order)}].lines[${k}].price=this.value"></label></div></div>`;
+    };
+    return `<div class="card od-ed"><b>Edit ${esc(o.order)}</b>
+      ${inDom ? '<div class="warn">This order is already in Dom\'s sheet. Saving changes its row there too.</div>' : ''}
+      <div class="row"><label>Name${inp('name', s.name, 'Buyer name')}</label></div>
+      <div class="row"><label>Email${inp('email', s.email, 'Email', 'email')}</label><label>Phone${inp('phone', s.phone, 'Phone', 'tel')}</label></div>
+      <label>Pick-up<select onchange="OED[${J(o.order)}].collect=this.value">${spots.map(x => `<option value="${esc(x)}" ${x === s.collect ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+      ${o.paid === 'Yes' ? `<div><label>How they paid · now: ${esc(o.pay)}</label><div class="sp-seg" style="margin-top:4px">${[['', 'Keep'], ['cash', 'Cash'], ['qris', 'QRIS'], ['xendit', 'Card (Xendit)'], ['transfer', 'Transfer']].map(([k, t]) => `<button target="_self" class="${s.pay === k ? 'on' : ''}" onclick="OED[${J(o.order)}].pay='${k}';drawOrdersList()">${t}</button>`).join('')}</div></div>` : ''}
+      ${Object.keys(s.lines).map(lineHTML).join('')}
+      <label>Why are you editing it?${inp('why', s.why, 'e.g. wrong size, price changed')}</label>
+      ${s.err ? `<div class="err">${esc(s.err)}</div>` : ''}
+      <div class="od-act"><button target="_self" class="main" onclick="odEdSave(${J(o.order)})">Save changes</button><button target="_self" onclick="OED[${J(o.order)}]=null;drawOrdersList()">Close</button></div></div>`;
+  }
+  function odEdSave(id) {
+    const s = OED[id], o = OD.orders.find(x => x.order === id), err = t => { s.err = t; drawOrdersList(); };
+    if (String(s.why).trim().length < 3) return err('Say why you\'re editing this order.');
+    if (String(s.name).trim().length < 2) return err('Type the buyer\'s name.');
+    const lines = [];
+    for (const k of Object.keys(s.lines)) {
+      const l = s.lines[k], i = o.items[k], p = odEdProd(i), q = Number(String(l.qty).replace(/\D/g, '')), pr = String(l.price).replace(/\D/g, '');
+      if (p && !odEdVar(p, l)) return err(i.product + ': pick a colour / fit / size that exists.');
+      if (!(q >= 1)) return err('Check the quantity for ' + i.product + '.');
+      if (pr === '') return err('Type the price for ' + i.product + '.');
+      lines.push({ i: Number(k), key: i.key, colour: l.colour, fit: l.fit, size: l.size, qty: q, price: Number(pr) });
+    }
+    const req = { action: 'shopOrderEdit', order: id, why: String(s.why).trim(), buyer: { name: String(s.name).trim(), email: String(s.email || '').trim(), phone: String(s.phone || '').trim() }, collect: s.collect, lines };
+    if (s.pay) req.pay = s.pay;
+    OBUSY[id] = 1; drawOrders();
+    call(req).then(d => { OBUSY[id] = 0; OED[id] = null; OD = d; drawOrders(); drawTabs(); if (d.posNote) alert(d.posNote); })
+      .catch(e => { OBUSY[id] = 0; s.err = e.message; drawOrders(); });
   }
   // what happens to Dom's sheet when this order is collected
   function odPosLine(o) {
