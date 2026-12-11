@@ -931,11 +931,19 @@
   function odEdOpen(id) {
     if (OED[id]) { OED[id] = null; drawOrdersList(); return; }
     const o = OD.orders.find(x => x.order === id), lines = {};
-    o.items.forEach((i, k) => { if (i.status !== 'Cancelled' && i.type !== 'Donation') lines[k] = { colour: i.colour || '', fit: i.fit || '', size: i.size || '', qty: String(i.qty), price: String(i.price) }; });
+    o.items.forEach((i, k) => { if (i.status !== 'Cancelled' && i.type !== 'Donation') lines[k] = { key: i.key || '', colour: i.colour || '', fit: i.fit || '', size: i.size || '', qty: String(i.qty), price: String(i.price) }; });
     OED[id] = { name: o.name, email: o.email, phone: o.phone, collect: o.collect, pay: '', why: '', err: '', lines };
     drawOrdersList();
   }
-  function odEdProd(i) { return D && (D.products || []).find(p => p.key === i.key || (!i.key && p.name === i.product)); }
+  function odEdProd(i, l) { const k = l && l.key ? l.key : i.key; return D && (D.products || []).find(p => p.key === k || (!k && p.name === i.product)); }
+  /* another product: keep the size (and colour / fit) if the new one has it, else its first option */
+  function odEdPick(id, k, key) {
+    const l = OED[id].lines[k], p = D && (D.products || []).find(x => x.key === key); if (!p) return;
+    l.key = key;
+    const v = p.variants.find(x => (x.size || '') === l.size && (x.fit || '') === l.fit && (x.colour || '') === l.colour) || p.variants.find(x => (x.size || '') === l.size) || p.variants[0];
+    if (v) { l.colour = v.colour || ''; l.fit = v.fit || ''; l.size = v.size || ''; }
+    OED[id].err = ''; drawOrdersList();
+  }
   function odEdVar(p, l) { return p && p.variants.find(v => (v.colour || '') === l.colour && (v.fit || '') === l.fit && (v.size || '') === l.size); }
   function odEdSel(id, k, f, val) { OED[id].lines[k][f] = val; OED[id].err = ''; drawOrdersList(); }
   function odEdHTML(o) {
@@ -943,10 +951,12 @@
     const inp = (f, v, ph, mode) => `<input value="${esc(v)}" placeholder="${esc(ph)}" ${mode ? `inputmode="${mode}"` : ''} oninput="OED[${J(o.order)}].${f}=this.value">`;
     const spots = [...new Set([...Object.values((OD.settings || {}).collect || {}), o.collect].filter(Boolean))];
     const lineHTML = k => {
-      const i = o.items[k], l = s.lines[k], p = odEdProd(i), v = odEdVar(p, l);
+      const i = o.items[k], l = s.lines[k], p = odEdProd(i, l), v = odEdVar(p, l);
+      const ps = D ? (D.products || []).filter(x => x.variants.length) : [];
+      const psel = ps.length ? `<select onchange="odEdPick(${J(o.order)},${k},this.value)">${(p ? [] : ['<option selected>' + esc(i.product) + '</option>']).concat(ps.map(x => `<option value="${esc(x.key)}" ${p && x.key === p.key ? 'selected' : ''}>${esc(x.name)}${x.section === 'hidden' ? ' (hidden)' : ''}</option>`)).join('')}</select>` : `<b>${esc(i.product)}</b>`;
       const sel = f => { const vals = p ? [...new Set(p.variants.map(x => x[f] || ''))] : []; if (vals.length < 2 && (vals[0] || '') === l[f]) return l[f] ? `<span class="sub">${esc(l[f])}</span>` : '';
         return `<select onchange="odEdSel(${J(o.order)},${k},'${f}',this.value)">${(vals.includes(l[f]) ? vals : [l[f], ...vals]).map(x => `<option value="${esc(x)}" ${x === l[f] ? 'selected' : ''}>${esc(x || '(none)')}</option>`).join('')}</select>`; };
-      return `<div class="ln"><b>${esc(i.product)}</b>${i.type === 'Pre-order' ? ' <span class="tag">pre-order</span>' : ''}
+      return `<div class="ln"><label>Product${i.type === 'Pre-order' ? ' · pre-order' : ''}</label>${psel}
         <div class="row" style="margin-top:6px">${sel('colour')}${sel('fit')}${sel('size')}</div>
         ${p && !v ? '<div class="err">That colour / fit / size isn\'t in Dom\'s sheet.</div>' : ''}
         <div class="row" style="margin-top:6px"><label>Qty<input value="${esc(l.qty)}" inputmode="numeric" oninput="OED[${J(o.order)}].lines[${k}].qty=this.value"></label>
@@ -969,11 +979,11 @@
     if (String(s.name).trim().length < 2) return err('Type the buyer\'s name.');
     const lines = [];
     for (const k of Object.keys(s.lines)) {
-      const l = s.lines[k], i = o.items[k], p = odEdProd(i), q = Number(String(l.qty).replace(/\D/g, '')), pr = String(l.price).replace(/\D/g, '');
+      const l = s.lines[k], i = o.items[k], p = odEdProd(i, l), q = Number(String(l.qty).replace(/\D/g, '')), pr = String(l.price).replace(/\D/g, '');
       if (p && !odEdVar(p, l)) return err(i.product + ': pick a colour / fit / size that exists.');
       if (!(q >= 1)) return err('Check the quantity for ' + i.product + '.');
       if (pr === '') return err('Type the price for ' + i.product + '.');
-      lines.push({ i: Number(k), key: i.key, colour: l.colour, fit: l.fit, size: l.size, qty: q, price: Number(pr) });
+      lines.push({ i: Number(k), key: l.key || i.key, colour: l.colour, fit: l.fit, size: l.size, qty: q, price: Number(pr) });
     }
     const req = { action: 'shopOrderEdit', order: id, why: String(s.why).trim(), buyer: { name: String(s.name).trim(), email: String(s.email || '').trim(), phone: String(s.phone || '').trim() }, collect: s.collect, lines };
     if (s.pay) req.pay = s.pay;
