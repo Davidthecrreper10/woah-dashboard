@@ -36,7 +36,7 @@ const SIM = (() => {
     const live = sales.filter(s => s.status !== 'Cancelled');
     live.forEach(s => { sum[s.pay].n++; sum[s.pay].amount += s.total; });
     const toDom = live.filter(s => !s.dom && s.pay !== 'NOT YET PAID').reduce((a, s) => a + s.items.filter(i => !i.cancelled && i.item).length, 0);
-    sales.forEach(x => { x.sent = !!x.dom; });
+    sales.forEach((x, i) => { x.sent = !!d.sales[i].dom; });
     return { name: d.name, revisit: (get().revisit || {})[d.name] || null, sales: sales.slice().reverse(), sum, counted: d.counted || {}, check: d.check || { note: '', by: '', at: 0 }, toDom, sentDom: d.sentDom || '',
       count: live.filter(s => s.kind === 'Sale').length, paid: live.filter(s => s.pay !== 'NOT YET PAID').reduce((a, s) => a + s.total, 0),
       owed: live.filter(s => s.pay === 'NOT YET PAID').reduce((a, s) => a + s.total, 0), url: '' };
@@ -198,7 +198,8 @@ const SIM = (() => {
   }
   // edit after checkout: rebuild items via sale()
   function edit(b) {
-    const x = find(b), s = get(), admin = typeof ME !== 'undefined' && ME && ME.role === 'full';
+    const x = findAny(b), s = get(), admin = typeof ME !== 'undefined' && ME && ME.role === 'full';
+    if (x.kind !== 'Sale') return editOrder(b, x, admin);
     if (!admin && x.by.split(' + ')[0] !== me()) throw err('Only the person who sold it (or an admin) can edit this sale.');
     if (x.dom) throw err('This sale is already in Dom\'s sheet, so it can\'t be edited here. Fix it in Dom\'s sheet by hand.');
     if (x.items.every(i => i.cancelled)) throw err('This sale is cancelled. Bring it back first, then edit it.');
@@ -218,11 +219,43 @@ const SIM = (() => {
     save();
     return { day: dayOut(b.day), revisitDays: revisitDays() };
   }
-  function find(req) {
+  function findAny(req) {
     const d = get().days[req.day]; if (!d) throw err('That selling day isn\'t in practice mode.');
     const x = d.sales.find(s => s.sale === req.sale); if (!x) throw err('Sale not found. Refresh the page.');
+    return x;
+  }
+  function find(req) {
+    const x = findAny(req);
     if (x.kind !== 'Sale') throw err('Pre-orders and shop orders are changed in the Orders tab.');
     return x;
+  }
+  // pre-order / shop / website order sales: qty, price paid, how they paid
+  function editOrder(b, x, admin) {
+    if (!admin && x.by.split(' + ')[0] !== me()) throw err('Only the person who sold it (or an admin) can edit this sale.');
+    if (x.dom) throw err('This sale is already in Dom\'s sheet, so it can\'t be edited here. Fix it in Dom\'s sheet by hand.');
+    if (x.items.every(i => i.cancelled)) throw err('This sale is cancelled. Bring it back first, then edit it.');
+    const why = String(b.why || '').trim(); if (why.length < 3) throw err('Say why you\'re editing this sale.');
+    const e = b.edit || {}, LAB = { cash: 'CASH', qris: 'QRIS', xendit: 'CARD (XENDIT)', transfer: 'TRANSFER' }, pay = e.pay ? LAB[e.pay] : '';
+    if (e.pay && !pay) throw err('Pick how they paid.');
+    const payChanged = !!pay && pay !== x.pay;
+    if (payChanged && ['qris', 'xendit', 'transfer'].includes(e.pay) && !e.photo) throw err('Take a photo of the payment with your phone first, then tick the box.');
+    const was = x.items.filter(q => !q.cancelled).map(q => (q.qty > 1 ? q.qty + '× ' : '') + q.product + ' Rp ' + q.amount.toLocaleString('id-ID')).join(', ') + ' · ' + x.pay;
+    let changed = payChanged;
+    (e.lines || []).forEach(l => {
+      const it = x.items[Number(l.i)]; if (!it || it.cancelled) throw err('Refresh the page and try again.');
+      const q = it.kind === 'Donation' ? 1 : Math.round(Number(l.qty)), raw = String(l.amount == null ? '' : l.amount).replace(/\D/g, ''), a = Math.round(Number(raw));
+      if (!(q >= 1 && q <= 500)) throw err('Check the quantity.');
+      if (raw === '' || a > 10000000) throw err('Check the amount paid.');
+      if (q !== it.qty || a !== it.amount) { it.qty = q; it.amount = a; it.discount = 0; changed = true; }
+    });
+    if (admin && String(e.seller || '').trim() && String(e.seller).trim() !== x.by) { x.by = String(e.seller).trim(); changed = true; }
+    if (!changed) throw err('Nothing was changed.');
+    if (payChanged) x.pay = pay;
+    const old = (String(x.note || '').match(/Edited by .*/) || [''])[0], base = String(x.note || '').replace(/(^| · )Edited by .*/, '');
+    x.note = [base, 'Edited by ' + me() + ': ' + why + ' (was: ' + was + ')', old].filter(Boolean).join(' · ');
+    refresh(b.day, 'A sale was edited after the check: recount.');
+    save();
+    return { day: dayOut(b.day), revisitDays: revisitDays() };
   }
   function run(b) {
     try {

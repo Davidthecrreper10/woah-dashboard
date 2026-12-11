@@ -231,7 +231,7 @@
 <script src="common.js?v=15"></script>
 <script src="extras.js?v=3"></script>
 <script src="phone.js?v=7"></script>
-<script src="practice.js?v=6"></script>
+<script src="practice.js?v=7"></script>
 <script src="receipts.js?v=1"></script>
 <script>
   /* state */
@@ -801,7 +801,8 @@
       ${x.items.map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)}${i.brand === 'SOAP' ? ' <span class="pill soap">SOAP</span>' : ''}${i.discount && x.pay !== 'FOC' ? ` <span class="sub">(−${rp(i.discount)} ${esc(i.reason)})</span>` : ''}</span><span>${rp(i.amount)}</span></div>`).join('')}
       <div class="ft"><b>${rp(x.total)}</b>${kind}${x.kind !== 'Sale' && x.sent && !cx ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}${cx ? '<span class="pill bad">Cancelled</span>' : ''}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ''}${x.pay === 'FOC' && x.items[0] ? `<span class="sub">${esc(x.items[0].reason)}</span>` : ''}</div>
       ${x.kind === 'Sale' ? `<div class="acts">${(mine || admin) && !cx && !x.dom ? `<button target="_self" onclick="openEdit('${esc(dayName)}','${esc(x.sale)}')">Edit</button>` : ''}${(mine || admin) ? `<button target="_self" onclick="voidSale('${esc(dayName)}','${esc(x.sale)}',${cx})">${cx ? 'Undo cancel' : 'Cancel sale'}</button>` : ''}
-        ${admin && !cx ? `<label class="pill ${x.dom ? 'ok' : ''}" style="cursor:pointer"><input type="checkbox" ${x.dom ? 'checked' : ''} onchange="domSale('${esc(dayName)}','${esc(x.sale)}',this.checked)"> In Dom's sheet</label>` : x.dom ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}</div>` : ''}</div>`;
+        ${admin && !cx ? `<label class="pill ${x.dom ? 'ok' : ''}" style="cursor:pointer"><input type="checkbox" ${x.dom ? 'checked' : ''} onchange="domSale('${esc(dayName)}','${esc(x.sale)}',this.checked)"> In Dom's sheet</label>` : x.dom ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}</div>` : ''}
+      ${x.kind !== 'Sale' && (mine || admin) && !cx && !x.sent ? `<div class="acts"><button target="_self" onclick="openEditOrder('${esc(dayName)}','${esc(x.sale)}')">Edit</button></div>` : ''}</div>`;
   }
   /* send to Dom's sheet (admins) */
   let DOMPREV = null;
@@ -966,6 +967,49 @@
     call({ action: 'posEdit', day: ED.day, sale: ED.sale, why: ED.why.trim(), edit }).then(r => {
       BUSY = false; if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (r.revisitDays) RV = r.revisitDays; closeSheet(); drawTabs();
       if (TAB === 'unpaid') { loadUnpaid(); toast('Marked as paid'); return; }
+      if (RQ.trim()) loadAllDays().then(findReceipt);
+      drawToday();
+      toast(DAY.revisit && DAY.revisit.state === 'revisit' ? 'Sale updated. The check no longer adds up: it\'s in To confirm' : 'Sale updated');
+    }).catch(e => { BUSY = false; err(e.message); });
+  }
+  /* edit a pre-order / shop / website order sale (price paid, qty, how they paid) */
+  let EO = null;
+  function openEditOrder(day, saleId) {
+    const has = d => d && (d.sales || []).some(s => s.sale === saleId);
+    const src = (TAB !== 'unpaid' && has(DAY) && DAY) || ALLDAYS.find(has) || DAY;
+    const x = (src.sales || []).find(s => s.sale === saleId); if (!x) return;
+    const orig = PAY_KEY[x.pay] && ['cash', 'qris', 'xendit', 'transfer'].includes(PAY_KEY[x.pay]) ? PAY_KEY[x.pay] : '';
+    EO = { day, sale: saleId, x, orig, pay: orig, seller: x.by, why: '', photo: false, err: '', old: x.total,
+      lines: x.items.map((i, n) => ({ i: n, name: i.product, qty: String(i.qty), amount: String(i.amount), don: i.kind === 'Donation', cancelled: !!i.cancelled })) };
+    SHEET = 'editorder'; drawEditOrder(); openSheet();
+  }
+  function eoTotal() { return EO.lines.reduce((a, l) => a + (l.cancelled ? 0 : Number(String(l.amount).replace(/\D/g, '')) || 0), 0); }
+  function eoSet(i, k, v) { const l = EO.lines.find(q => q.i === i); if (!l) return; l[k] = String(v).replace(/\D/g, ''); const t = document.getElementById('eoTot'); if (t) t.textContent = rp(eoTotal()); }
+  function drawEditOrder() {
+    const sc = document.getElementById('sheet').scrollTop, admin = ME && ME.role === 'full', changedPay = EO.pay !== EO.orig;
+    document.getElementById('sheet').innerHTML = sheetHead('Edit sale', esc(new Date(EO.x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + ' · ' + esc(EO.day) + ' · ' + esc(EO.x.kind) + ' ' + esc(EO.x.sale) + ' · was ' + rp(EO.old))
+      + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${EO.lines.map(l => l.cancelled ? `<div class="sub" style="text-decoration:line-through;margin-bottom:8px">${esc(l.name)}</div>`
+        : `<div style="margin-bottom:12px"><b>${esc(l.name)}</b><div style="display:flex;gap:8px">${l.don ? '' : `<label style="flex:1" class="ps-lbl">Qty<input class="ps-in" inputmode="numeric" value="${esc(l.qty)}" oninput="eoSet(${l.i},'qty',this.value)"></label>`}<label style="flex:2" class="ps-lbl">Paid (Rp)<input class="ps-in" inputmode="numeric" value="${esc(l.amount)}" oninput="eoSet(${l.i},'amount',this.value)"></label></div></div>`).join('')}</div>
+      <div class="sh-sec"><div class="ps-lbl" style="margin-top:0">How they paid</div>${EO.orig ? '' : `<div class="sub">Now: ${esc(EO.x.pay)}. Pick one only if it was entered wrong.</div>`}
+        <div class="pays">${PAYS.filter(x => ['cash', 'qris', 'xendit', 'transfer'].includes(x[0]) && (payOn(x[0]) || x[0] === EO.orig)).map(([k, l]) => `<button target="_self" class="${EO.pay === k ? 'on' : ''}" onclick="EO.pay='${k}';EO.photo=false;drawEditOrder()">${l}</button>`).join('')}</div>
+        ${PHOTO.includes(EO.pay) && changedPay ? `<label class="photo ${EO.photo ? 'ok' : ''}"><input type="checkbox" ${EO.photo ? 'checked' : ''} onchange="EO.photo=this.checked;this.parentNode.classList.toggle('ok',this.checked)"><span>I saw this payment go through and took a photo of it<small>Required when you change the payment to ${esc(PAY_LABEL[EO.pay])}.</small></span></label>` : ''}</div>
+      <div class="sh-sec">${admin ? `<div class="ps-lbl" style="margin-top:0">Sold by</div><input class="ps-in" value="${esc(EO.seller)}" oninput="EO.seller=this.value">` : ''}
+        <div class="ps-lbl" ${admin ? '' : 'style="margin-top:0"'}>Why are you editing this sale? (required)</div><input class="ps-in" placeholder="e.g. Price went up at pick-up" value="${esc(EO.why)}" oninput="EO.why=this.value">
+        <div class="sub" style="margin-top:6px">The Sales Tracker keeps a note of who edited it and what it was before. This changes the POS report only. The order in the Shop page stays as it is.</div></div>
+      <div class="badline">${esc(EO.err)}</div>
+      <div class="sh-f"><div class="tot">New total<b id="eoTot">${rp(eoTotal())}</b></div><button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="saveEditOrder()">${BUSY ? 'Saving…' : 'Save changes'}</button></div>`;
+    document.getElementById('sheet').scrollTop = sc;
+  }
+  function saveEditOrder() {
+    const err = t => { EO.err = t; drawEditOrder(); }, admin = ME && ME.role === 'full', changedPay = EO.pay !== EO.orig;
+    if (EO.why.trim().length < 3) return err('Say why you\'re editing this sale.');
+    for (const l of EO.lines) if (!l.cancelled) { if (!l.don && !(Number(l.qty) >= 1)) return err('Check the quantity.'); if (String(l.amount).trim() === '') return err('Type what they paid for each item.'); }
+    if (changedPay && PHOTO.includes(EO.pay) && !EO.photo) return err('Tick the box to say you saw the payment and took a photo.');
+    const edit = { pay: changedPay ? EO.pay : '', photo: changedPay && PHOTO.includes(EO.pay), seller: admin ? EO.seller.trim() : '', lines: EO.lines.filter(l => !l.cancelled).map(l => ({ i: l.i, qty: l.don ? 1 : Number(l.qty), amount: l.amount })) };
+    BUSY = true; EO.err = ''; drawEditOrder();
+    call({ action: 'posEdit', day: EO.day, sale: EO.sale, why: EO.why.trim(), edit }).then(r => {
+      BUSY = false; if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (r.revisitDays) RV = r.revisitDays; closeSheet(); drawTabs();
+      if (TAB === 'unpaid') { loadUnpaid(); toast('Sale updated'); return; }
       if (RQ.trim()) loadAllDays().then(findReceipt);
       drawToday();
       toast(DAY.revisit && DAY.revisit.state === 'revisit' ? 'Sale updated. The check no longer adds up: it\'s in To confirm' : 'Sale updated');

@@ -755,13 +755,14 @@
     const done = o.status === 'Collected' || o.status === 'Cancelled', b = OBUSY[o.order];
     const wa = waLink(o.phone);
     const pay = o.paid === 'Yes' ? '<span class="paid">Paid</span>' : o.paid === 'Proof sent' ? '<span class="proof">Screenshot sent</span>' : /cash/i.test(o.pay) ? '<span>Pays at pick-up</span>' : '<span class="unpaid">Not paid</span>';
+    const dm = o.status === 'Cancelled' ? '' : o.pos ? ({ sent: '<span class="paid">In Dom\'s sheet</span>', part: '<span class="proof">Part sent to Dom\'s sheet</span>', waiting: '<span class="proof">In POS report · not sent to Dom\'s yet</span>', owed: '<span class="unpaid">In POS report as not paid</span>' }[o.pos.state] || '') : (o.paid === 'Yes' ? '<span>Not in the POS report yet</span>' : '');
     return `<div class="od ${done ? 'done' : ''}">
       <div class="od-h"><div><b>${esc(o.order)}</b> <span class="sub">${when(o.placed)}</span></div><span class="od-st ${sCls(o.status)}">${esc(o.status)}</span></div>
       <div class="who"><b>${esc(o.name)}</b> <span class="sub">${esc(o.role)}${o.account === 'Yes' ? ' · has account' : ''}</span><br>
         ${wa ? `<a href="${esc(wa)}">WhatsApp +${esc(o.phone)}</a>` : ''}${o.email ? `<a href="mailto:${esc(o.email)}?subject=${encodeURIComponent('Your WOAH order ' + o.order)}">${esc(o.email)}</a>` : ''}</div>
       <div>${o.items.map(i => `<div class="od-it"><span>${i.qty} × ${esc(i.product)} <span class="sub">${esc(opt(i))}</span>${brandOf(i.product) === 'soap' ? ' <span class="tag soap">SOAP</span>' : ''}${i.type === 'Pre-order' ? ' <span class="tag">pre-order</span>' : ''}</span><span>${Number(i.price * i.qty).toLocaleString('id-ID')}</span></div>`).join('')}
         <div class="od-tot"><span>Total</span><span>Rp ${Number(o.total).toLocaleString('id-ID')}</span></div></div>
-      <div class="od-kv">${pay}<span>${esc(o.pay)}</span><span>${esc(o.collect)}</span>${o.proof ? `<a href="${esc(o.proof)}">Payment screenshot ↗</a>` : ''}</div>
+      <div class="od-kv">${pay}${dm}<span>${esc(o.pay)}</span><span>${esc(o.collect)}</span>${o.proof ? `<a href="${esc(o.proof)}">Payment screenshot ↗</a>` : ''}</div>
       ${o.notes ? `<div class="od-note"><b>Note:</b> ${esc(o.notes)}</div>` : ''}
       <div class="od-act">${b ? '<span class="sub">Saving…</span>' : done ? `<button target="_self" onclick="odSet('${esc(o.order)}','reopen')">Reopen</button>` : `
         ${o.paid === 'Yes' ? `<button target="_self" onclick="odSet('${esc(o.order)}','unpaid')">Undo paid</button>` : `<button target="_self" onclick="odSet('${esc(o.order)}','paid')">Mark paid</button><button target="_self" onclick="odPayOpen('${esc(o.order)}')">Take payment</button>`}
@@ -919,12 +920,23 @@
     call({ action: 'posCollect', order: id, take: true, pay: s.method, photo: !!s.photo, collect: s.hand, force: !!force }).then(() => { OBUSY[id] = 0; OPAY[id] = null; return loadOrders(); })
       .catch(e => { OBUSY[id] = 0; if (/Hand over anyway/.test(e.message) && confirm(e.message)) return odPay(id, true); drawOrders(); alert(e.message); });
   }
+  // what happens to Dom's sheet when this order is collected
+  function odPosLine(o) {
+    const p = o.pos;
+    if (p) {
+      if (p.state === 'sent') return 'It is already in Dom\'s sheet, so there is nothing to add.';
+      if (p.state === 'part') return 'Part of it is already in Dom\'s sheet. The rest goes when ' + p.day + ' is sent from the POS.';
+      if (p.state === 'owed') return 'It is in the POS report as not paid yet. Take the payment so it can go to Dom\'s sheet.';
+      return 'It is in the POS report (' + p.day + ') and goes to Dom\'s sheet when that day is sent. Nothing to type in by hand.';
+    }
+    return o.paid === 'Yes' ? 'It will be added to the POS report now, ready to send to Dom\'s sheet.' : 'It is not paid yet, so it will not be in the POS report until it is marked paid.';
+  }
   function odSet(id, op) {
     const o = OD.orders.find(x => x.order === id);
     if (op === 'cancel' && !confirm('Cancel order ' + id + ' for ' + o.name + '? Any stock it held goes back to the shop.')) return;
-    if (op === 'collected' && !confirm('Mark ' + id + ' as collected?' + (o.paid !== 'Yes' && !/cash/i.test(o.pay) ? '\n\nIt isn\'t marked paid yet.' : '') + '\n\nAfter this, add the sale to Dom\'s Daily Sales.')) return;
+    if (op === 'collected' && !confirm('Mark ' + id + ' as collected?' + (o.paid !== 'Yes' && !/cash/i.test(o.pay) ? '\n\nIt isn\'t marked paid yet.' : '') + '\n\n' + odPosLine(o))) return;
     OBUSY[id] = 1; drawOrders();
-    call({ action: 'shopOrderSet', order: id, op }).then(d => { OBUSY[id] = 0; OD = d; drawOrders(); drawTabs(); })
+    call({ action: 'shopOrderSet', order: id, op }).then(d => { OBUSY[id] = 0; OD = d; drawOrders(); drawTabs(); if (d.posNote) alert(d.posNote); })
       .catch(e => { OBUSY[id] = 0; drawOrders(); alert(e.message); });
   }
   function odNote(id) {
