@@ -622,15 +622,18 @@
       <div class="ps-list" id="oList"></div>`;
     drawCollectList();
   }
+  /* pre-order items still waiting: with the recount switch off the stock numbers are trusted, so an item that's on the shelf isn't waiting */
+  function inShelf(i) { if (CFG().recount !== false) return false; const p = D && D.products.find(x => x.name === i.product), v = p && p.variants.find(x => (x.colour || '') === (i.colour || '') && (x.fit || '') === (i.fit || '') && (x.size || '') === (i.size || '')); return !!v && left(v) >= (Number(i.qty) || 1); }
+  function waitOf(o) { return o.items.filter(i => i.status === 'Waiting for stock' && !inShelf(i)); }
   function colList() { const q = OQ.toLowerCase().trim(); return ORD.filter(o => !q || [o.order, o.name, o.email, o.phone].join(' ').toLowerCase().includes(q)); }
   function colReceipts() { rcShow(colList()); }
   function colReceipt(id) { rcShow([ORD.find(x => x.order === id)]); }
   function drawCollectList() {
     const list = colList(), rb = document.getElementById('colRcAll'); if (rb) rb.textContent = 'Print receipts · ' + list.length;
     document.getElementById('oList').innerHTML = list.length ? list.map(o => {
-      const paid = o.paid === 'Yes', wait = o.items.some(i => i.status === 'Waiting for stock');
+      const paid = o.paid === 'Yes', wait = waitOf(o).length > 0, onShelf = !wait && o.status === 'Waiting for stock';
       return `<div class="oc"><div class="h"><div><b>${esc(o.order)}</b> · ${esc(o.name)}<div class="sub">${o.phone ? '+' + esc(o.phone) + ' · ' : ''}${esc(o.collect)}</div></div>
-          <span class="pill ${o.status === 'Ready to collect' ? 'ok' : wait ? 'warn' : ''}">${esc(o.status)}</span></div>
+          <span class="pill ${o.status === 'Ready to collect' || onShelf ? 'ok' : wait ? 'warn' : ''}">${onShelf ? 'In stock' : esc(o.status)}</span></div>
         ${o.items.filter(i => i.status !== 'Cancelled').map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)} <span class="sub">${esc(optText(i))}</span>${i.type === 'Pre-order' ? ' <span class="pill warn">pre-order</span>' : ''}</span><span>${rp(i.price * i.qty)}</span></div>`).join('')}
         <div class="ft"><b>${rp(o.total)}</b><span class="pill ${paid || o.paid === 'Proof sent' ? 'ok' : 'bad'}">${paid ? 'Paid' : o.paid === 'Proof sent' ? 'Paid online' : 'Not paid'}</span><span class="sub">${esc(o.pay)}</span>${o.proof ? `<a href="${esc(o.proof)}">Screenshot ↗</a>` : ''}</div>
         <div class="acts"><button target="_self" class="btn-main" onclick="openCollect('${esc(o.order)}')">${paid ? 'Hand over' : 'Take payment / hand over'}</button><button target="_self" onclick="colReceipt('${esc(o.order)}')">Receipt</button></div></div>`;
@@ -639,7 +642,7 @@
   let COL = null;
   function openCollect(id) {
     const o = ORD.find(x => x.order === id); if (!o) return;
-    const paid = o.paid === 'Yes' || o.paid === 'Proof sent', wait = o.items.some(i => i.status === 'Waiting for stock');   /* paid online (screenshot sent) = no payment step here */
+    const paid = o.paid === 'Yes' || o.paid === 'Proof sent', wait = waitOf(o).length > 0;   /* paid online (screenshot sent) = no payment step here */
     COL = { o, take: !paid, hand: !wait, method: '', got: '', photo: false, err: '', px: {}, edit: false, why: '', don: 0, donOther: false };
     SHEET = 'collect'; drawCollectSheet(); openSheet();
   }
@@ -678,7 +681,7 @@
         ${COL.take ? `<div class="pays" style="margin-top:10px">${[['cash', 'Cash'], ['qris', 'QRIS'], ['xendit', 'Card (Xendit)'], ['transfer', 'Transfer']].filter(x => payOn(x[0])).map(([k, l]) => `<button target="_self" class="${m === k ? 'on' : ''}" onclick="COL.method='${k}';COL.photo=false;drawCollectSheet()">${l}</button>`).join('')}</div>${box}` : ''}</div>`}
       ${ed ? colDonHTML() : ''}
       <div class="sh-sec"><label class="tick"><input type="checkbox" ${COL.hand ? 'checked' : ''} onchange="COL.hand=this.checked;drawCollectSheet()"> Hand over the items now (Collected)</label>
-      ${COL.hand && o.items.some(i => i.status === 'Waiting for stock') ? '<div class="warnline">Some items are still "Waiting for stock". Only tick this if you\'re really giving them the items.</div>' : ''}</div>
+      ${COL.hand && waitOf(o).length ? '<div class="warnline">Some items are still "Waiting for stock". Only tick this if you\'re really giving them the items.</div>' : ''}</div>
       <div class="badline">${esc(COL.err)}</div>
       ${don ? `<div class="ps-note">Items ${rp(sum)} + donation ${rp(don)}</div>` : ''}<div class="sh-f"><div class="tot">Total<b>${rp(tot)}</b></div><button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="doCollect()">${BUSY ? 'Saving…' : 'Confirm'}</button></div>`;
     document.getElementById('sheet').scrollTop = sc;
@@ -701,7 +704,7 @@
     const don = take ? Number(COL.don) || 0 : 0, grand = colSum() + don;
     if (take && COL.method === 'cash' && COL.got && (Number(String(COL.got).replace(/\D/g, '')) || 0) < grand) { COL.err = 'The cash received is less than the total.'; drawCollectSheet(); return; }
     BUSY = true; COL.err = ''; drawCollectSheet();
-    const body = { action: 'posCollect', order: o.order, take, pay: COL.method, photo: !!COL.photo, collect: COL.hand, force: !!force };
+    const body = { action: 'posCollect', order: o.order, take, pay: COL.method, photo: !!COL.photo, collect: COL.hand, force: !!force || (COL.hand && !waitOf(o).length) };
     if (Object.keys(prices).length) { body.prices = prices; if (COL.why.trim()) body.why = COL.why.trim(); }
     if (don) body.donation = don;
     call(body).then(r => {
