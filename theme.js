@@ -406,4 +406,49 @@ void main() {
     }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', decorate); else decorate();
+
+  // feedback: what you pressed pops, what you picked lights up, saving pulses, errors shake
+  const FB = { btn: null, on: '', at: 0 };
+  const fbAdd = (el, cls, ms) => { if (!el || !el.isConnected) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(el['_' + cls]); el['_' + cls] = setTimeout(() => el.classList.remove(cls), ms); };
+  const fbFind = () => FB.btn && FB.btn.isConnected ? FB.btn : (FB.on ? [...document.querySelectorAll('[onclick]')].find(x => x.getAttribute('onclick') === FB.on && x.offsetParent) : null);
+  const picked = el => el && (el.matches('.on, .active, .sel, .selected, [aria-selected="true"], [aria-pressed="true"]') || !!el.querySelector('input:checked'));
+  document.addEventListener('click', e => {
+    const t = e.target.closest('button, a.btn, .chip, label, [role="tab"], [onclick]'); if (!t || t.closest('nav.pages, .w-panel')) return;
+    FB.btn = t; FB.on = t.getAttribute('onclick') || ''; FB.at = Date.now();
+    setTimeout(() => { const el = fbFind(); if (el && !el.classList.contains('w-shake')) fbAdd(el, picked(el) ? 'w-pick' : 'w-tap', 450); }, 40);
+  }, true);   // before the page's own onclick, so errors it shows are tied to this press
+  window.woahFb = {
+    start() {
+      if (Date.now() - FB.at > 1500) return null;
+      let el = fbFind(), timer = setTimeout(() => { el = fbFind() || el; if (el && el.isConnected) el.classList.add('w-busy'); }, 200);
+      const done = () => { clearTimeout(timer); document.querySelectorAll('.w-busy').forEach(x => x.classList.remove('w-busy')); };
+      return { ok() { done(); const b = fbFind(); if (b) fbAdd(b, 'w-ok', 800); }, bad() { done(); const b = fbFind(); if (b) fbAdd(b, 'w-shake', 700); } };
+    },
+    shake(el) { fbAdd(el, 'w-shake', 700); }
+  };
+  // an error message appears or changes: shake it, and the button just pressed
+  const ERRS = '.err, [id$="Err"], [id$="err"], .warnline, .banner.bad';
+  const errText = new WeakMap(), shookAt = new Map();   // the same message redrawn without a new press doesn't shake again
+  new MutationObserver(muts => {
+    const seen = new Set();
+    muts.forEach(m => {
+      const n = m.target.nodeType === 1 ? m.target : m.target.parentElement;
+      const hits = [];
+      if (n && n.closest) { const c = n.closest(ERRS); if (c) hits.push(c); }
+      m.addedNodes.forEach(a => { if (a.nodeType === 1) { if (a.matches(ERRS)) hits.push(a); a.querySelectorAll(ERRS).forEach(x => hits.push(x)); } });
+      hits.forEach(h => seen.add(h));
+    });
+    seen.forEach(h => {
+      const t = (h.textContent || '').trim();
+      if (!t || errText.get(h) === t || !h.offsetParent) { errText.set(h, t); return; }
+      errText.set(h, t);
+      if ((shookAt.get(t) || 0) > FB.at) return;
+      shookAt.set(t, Date.now());
+      fbAdd(h, 'w-shake', 700);
+      if (Date.now() - FB.at < 1500) { const b = fbFind(); if (b) fbAdd(b, 'w-shake', 700); }
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  // a "couldn't / can't" popup right after a press: shake the button too
+  const nativeAlert = window.alert.bind(window);
+  window.alert = msg => { if (Date.now() - FB.at < 3000 && /couldn|can't|cannot|not |error|failed|wrong|check |pick |type |say /i.test(String(msg))) { const b = fbFind(); if (b) setTimeout(() => fbAdd(b, 'w-shake', 700), 30); } return nativeAlert(msg); };
 })();
