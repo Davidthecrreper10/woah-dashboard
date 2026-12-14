@@ -75,6 +75,7 @@
   .ps-p .im .nm { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 800; font-size: 18px; line-height: 1.1; padding: 12px; text-align: center; color: #fff; text-transform: uppercase; letter-spacing: .01em; }
   .ps-p .tg { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 4px; flex-wrap: wrap; }
   .ps-p .tg span { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,.92); color: #04212F; }
+  .acts button.danger { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
   .ps-p .tg .pre { background: #FFE2B8; color: #7A4300; } .ps-p .tg .soap { background: #DDEBFF; color: #1F4E8C; }
   .ps-p .bd { padding: 9px 11px 11px; display: flex; flex-direction: column; gap: 3px; }
   .ps-p .t { font-weight: 700; font-size: 14.5px; line-height: 1.2; }
@@ -228,10 +229,10 @@
 </div>
 <div class="ps-ov" id="ov" onclick="if(event.target===this)closeSheet()"><div class="ps-sh" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
-<script src="common.js?v=16"></script>
+<script src="common.js?v=17"></script>
 <script src="extras.js?v=3"></script>
 <script src="phone.js?v=7"></script>
-<script src="practice.js?v=8"></script>
+<script src="practice.js?v=9"></script>
 <script src="receipts.js?v=1"></script>
 <script>
   /* state */
@@ -270,6 +271,19 @@
   function countOf(c) { return c.reduce((a, l) => a + l.qty, 0); }
   /* stock left after this phone's own cart and unsent sales */
   function left(v) { return (Number(v.stock) || 0) - usedHere(v.item); }
+  function modeOf(l) { return l.hold ? 'hold' : l.pre ? 'pre' : 'now'; }
+  /* live stock: after each sale and every 30 s, take the server's numbers (Dom's sheet minus sold / held, not sent to Dom's yet) */
+  function refreshStock() {
+    if (PRACTICE || !KEY || !D || document.hidden || !navigator.onLine) return;
+    call({ action: 'posStock', quiet: 1 }).then(r => {
+      if (!r || !r.stock || !D) return;
+      let ch = false;
+      D.products.forEach(p => p.variants.forEach(v => { if (v.item in r.stock && v.stock !== r.stock[v.item]) { v.stock = r.stock[v.item]; ch = true; } }));
+      if (ch) { if (TAB === 'sell') drawShop(); if (SHEET === 'pick') drawPick(); }
+    }).catch(() => {});
+  }
+  setInterval(refreshStock, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStock(); });
   function stockOf(p) { return p.variants.reduce((a, v) => a + Math.max(0, left(v)), 0); }
   function priceOf(p) { const ps = p.variants.map(v => v.price).filter(Boolean); if (!ps.length) return 'No price'; const lo = Math.min.apply(null, ps), hi = Math.max.apply(null, ps); return lo === hi ? rp(lo) : 'from ' + rp(lo); }
   function sheetHead(title, sub) { return `<div class="sh-h"><div class="tt"><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ''}</div><button target="_self" class="sh-x" aria-label="Close" onclick="closeSheet()">✕</button></div>`; }
@@ -362,7 +376,7 @@
       ${d && (m === 'foc' || m === 'later') ? '<div class="warnline">A donation has to be paid now: pick Cash, QRIS, Card or Transfer.</div>' : ''}</div>`;
   }
   function setPay(k) { PAY.method = k; PAY.photo = false; PAY.err = ''; drawCart(); }
-  function lineQty(i, d) { const c = cartFor(), l0 = c[i], v0 = !l0.pre && !l0.custom && CFG().recount === false ? variant(l0) : null;
+  function lineQty(i, d) { const c = cartFor(), l0 = c[i], v0 = (!l0.pre || l0.hold) && !l0.custom && CFG().recount === false ? variant(l0) : null;
     if (v0 && d > 0 && left(v0) < d) { toast('No more in stock'); return; }   /* stock is trusted when the recount switch is off */
     c[i].qty = Math.max(1, Math.min(50, c[i].qty + d)); if (c[i].discount > lineFull(c[i])) c[i].discount = lineFull(c[i]); cartChanged(); }
   function lineDel(i) { cartFor().splice(i, 1); cartChanged(); }
@@ -408,8 +422,8 @@
   }
   function usedHere(item) {
     let n = PRACTICE ? SIM.used(item) : 0;
-    CART.forEach(l => { if (l.pre) return; const v = variant(l); if (v && v.item === item) n += l.qty; });
-    QUEUE.forEach(q => (q.sale.lines || []).forEach(l => { if (l.pre) return; const v = variant(l); if (v && v.item === item) n += l.qty; }));
+    CART.forEach(l => { if (l.pre && !l.hold) return; const v = variant(l); if (v && v.item === item) n += l.qty; });   /* pick up later takes stock too */
+    QUEUE.forEach(q => (q.sale.lines || []).forEach(l => { if (l.pre && !l.hold) return; const v = variant(l); if (v && v.item === item) n += l.qty; }));
     return n;
   }
   function cardHTML(p) {
@@ -473,8 +487,9 @@
     const v = p.variants.find(x => ['colour', 'fit', 'size'].every(o => (x[o] || '') === (PICK[o] || '')));
     const st = v ? left(v) : null;
     const missing = ['colour', 'fit', 'size'].filter(o => p[o === 'colour' ? 'colours' : o + 's'].length && !PICK[o]);
-    const mode = canPre(p) ? `<div class="ps-lbl">Take it now or pre-order?</div><div class="bseg" style="display:flex"><button target="_self" style="flex:1" class="${pre ? '' : 'on'}" onclick="PICK.mode='now';drawPick()">Take now</button><button target="_self" style="flex:1" class="${pre ? 'on' : ''}" onclick="PICK.mode='pre';drawPick()">Pre-order</button></div>
-      <div class="ps-note">${pre ? 'Pre-order: they pay now (or later) and collect when it arrives. We\'ll ask for their name and phone at checkout.' : 'Take now: they get it from the stall today.'}</div>` : '';
+    const modes = [['now', 'Take now'], ['hold', 'Pick up later']].concat(canPre(p) ? [['pre', 'Pre-order']] : []);
+    const mode = `<div class="ps-lbl">How do they get it?</div><div class="bseg" style="display:flex">${modes.map(([k, t]) => `<button target="_self" style="flex:1" class="${PICK.mode === k ? 'on' : ''}" onclick="PICK.mode='${k}';drawPick()">${t}</button>`).join('')}</div>
+      <div class="ps-note">${pre ? 'Pre-order: they pay now (or later) and collect when it arrives. We\'ll ask for their name and phone at checkout.' : PICK.mode === 'hold' ? 'Pick up later: it\'s in stock and put aside for them. They pay now (or when they collect) and pick it up another day. We\'ll ask for their name and phone at checkout.' : 'Take now: they get it from the stall today.'}</div>`;
     document.getElementById('sheet').innerHTML = sheetHead(esc(p.name), (p.section === 'hidden' ? 'Not on the website' : 'Also on the website') + (brandOf(p.name) === 'soap' ? ' · SOAP' : ''))
       + `${photoFor(p, PICK.colour) ? `<div class="pk-img"><img src="${esc(photoFor(p, PICK.colour))}" alt=""></div>` : ''}<div class="bigprice">${v ? rp(v.price) : priceOf(p)}</div>${mode}
       ${p.colours.length ? `<div class="ps-lbl">Colour</div><div class="chips">${chips('colour', p.colours)}</div>` : ''}
@@ -485,15 +500,15 @@
         <button target="_self" class="btn-main" ${v && (pre || recount || st >= PICK.qty) ? '' : 'disabled'} onclick="pickAdd()">${v ? `${pre ? 'Pre-order' : 'Add'} · ${rp(v.price * PICK.qty)}` : 'Pick ' + missing.join(', ')}</button></div>`;
   }
   function pickAdd() {
-    const pre = PICK.mode === 'pre';
-    const same = CART.find(l => !l.custom && !!l.pre === pre && l.key === PICK.key && l.colour === PICK.colour && l.fit === PICK.fit && l.size === PICK.size);
-    if (same) same.qty += PICK.qty; else CART.push(Object.assign({ key: PICK.key, colour: PICK.colour, fit: PICK.fit, size: PICK.size, qty: PICK.qty }, pre ? { pre: true } : {}));
-    const name = prod(PICK.key).name; closeSheet(); cartChanged(); toast((pre ? 'Pre-order added: ' : 'Added ') + name);
+    const md = PICK.mode === 'pre' || PICK.mode === 'hold' ? PICK.mode : 'now';
+    const same = CART.find(l => !l.custom && modeOf(l) === md && l.key === PICK.key && l.colour === PICK.colour && l.fit === PICK.fit && l.size === PICK.size);
+    if (same) same.qty += PICK.qty; else CART.push(Object.assign({ key: PICK.key, colour: PICK.colour, fit: PICK.fit, size: PICK.size, qty: PICK.qty }, md === 'pre' ? { pre: true } : md === 'hold' ? { pre: true, hold: true } : {}));
+    const name = prod(PICK.key).name; closeSheet(); cartChanged(); toast((md === 'pre' ? 'Pre-order added: ' : md === 'hold' ? 'Put aside for later: ' : 'Added ') + name);
   }
   function lineHTML(l, i, side) {
     const p = l.custom ? null : prod(l.key), name = l.custom ? l.custom : p ? p.name : '(gone from Dom\'s sheet)';
     const full = lineFull(l), net = lineNet(l), pre = !!l.pre;
-    return `<div class="cl">${p && photoFor(p, l.colour) ? `<div class="th"><img src="${esc(photoFor(p, l.colour))}" alt="" loading="lazy"></div>` : ''}<div class="ln"><b>${esc(name)}</b>${pre ? ' <span class="pill warn">pre-order</span>' : ''}${l.custom ? ' <span class="pill">not in Dom\'s sheet</span>' : ''}<div class="o">${esc(optText(l))}${optText(l) ? ' · ' : ''}${rp(linePrice(l))} each</div>
+    return `<div class="cl">${p && photoFor(p, l.colour) ? `<div class="th"><img src="${esc(photoFor(p, l.colour))}" alt="" loading="lazy"></div>` : ''}<div class="ln"><b>${esc(name)}</b>${pre ? (l.hold ? ' <span class="pill">pick up later</span>' : ' <span class="pill warn">pre-order</span>') : ''}${l.custom ? ' <span class="pill">not in Dom\'s sheet</span>' : ''}<div class="o">${esc(optText(l))}${optText(l) ? ' · ' : ''}${rp(linePrice(l))} each</div>
         <div class="ctl"><span class="qty sm"><button target="_self" onclick="lineQty(${i},-1)">−</button><span>${l.qty}</span><button target="_self" onclick="lineQty(${i},1)">+</button></span>
         ${pre ? '' : `<button target="_self" class="lnk" onclick="lineDisc(${i})">${l.discount ? 'Change discount' : 'Discount'}</button>`}<button target="_self" class="lnk" onclick="lineDel(${i})">Remove</button></div>
         ${l.dopen && !side && !pre ? `<div class="ps-lbl" style="margin-top:8px">Discount: how much LESS they pay (Rp off, not the new price)</div><div class="disc"><input class="ps-in" id="dd${i}" inputmode="numeric" placeholder="Rp off, e.g. 20000" value="${l.discount || ''}" oninput="discSet(${i},'discount',this.value)"><input class="ps-in" id="dr${i}" placeholder="Reason (e.g. small stain)" value="${esc(l.reason || '')}" oninput="discSet(${i},'reason',this.value)"></div>${l.discount ? `<div class="o">They pay ${rp(net)} instead of ${rp(full)}${net === 0 ? ': that makes it free' : ''}</div>` : ''}` : l.discount && !pre ? `<div class="o">−${rp(l.discount)}: ${esc(l.reason || 'no reason yet')}</div>` : ''}</div>
@@ -507,15 +522,17 @@
     const methods = (hasPre ? PAYS.filter(x => x[0] !== 'foc') : PAYS).filter(x => payOn(x[0]));
     if (PAY.method && !methods.some(x => x[0] === PAY.method)) PAY.method = '';
     const m = PAY.method;
-    const group = (want, title) => { const ls = CART.map((l, i) => [l, i]).filter(([l]) => !!l.pre === want); return ls.length ? (hasPre && hasNow ? `<div class="ps-lbl">${title}</div>` : '') + ls.map(([l, i]) => lineHTML(l, i, false)).join('') : ''; };
+    const nModes = new Set(CART.map(modeOf)).size, hasHold = CART.some(l => l.hold), onlyHold = hasPre && CART.filter(l => l.pre).every(l => l.hold);
+    const forWhat = onlyHold ? 'the order they pick up later' : hasHold ? 'the order they collect later' : 'the pre-order';
+    const group = (want, title) => { const ls = CART.map((l, i) => [l, i]).filter(([l]) => modeOf(l) === want); return ls.length ? (nModes > 1 ? `<div class="ps-lbl">${title}</div>` : '') + ls.map(([l, i]) => lineHTML(l, i, false)).join('') : ''; };
     const sc = document.getElementById('sheet').scrollTop;
-    document.getElementById('sheet').innerHTML = sheetHead('Checkout', countOf(CART) + ' item' + (countOf(CART) > 1 ? 's' : '') + (hasPre ? ' · includes a pre-order' : ''))
-      + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${group(false, 'Take now')}${group(true, 'Pre-order (collect when it arrives)')}</div>
-      ${hasPre ? `<div class="sh-sec"><div class="lbl">Buyer (for the pre-order)</div>
+    document.getElementById('sheet').innerHTML = sheetHead('Checkout', countOf(CART) + ' item' + (countOf(CART) > 1 ? 's' : '') + (hasPre ? (onlyHold ? ' · picked up later' : hasHold ? ' · some collected later' : ' · includes a pre-order') : ''))
+      + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${group('now', 'Take now')}${group('hold', 'Pick up later (put aside, in stock)')}${group('pre', 'Pre-order (collect when it arrives)')}</div>
+      ${hasPre ? `<div class="sh-sec"><div class="lbl">Buyer (for ${forWhat})</div>
         <input class="ps-in" placeholder="Name" value="${esc(PAY.buyer.name)}" oninput="PAY.buyer.name=this.value">
         <div class="ps-row2" style="margin-top:6px"><input class="ps-in" inputmode="tel" placeholder="Phone (WhatsApp)" value="${esc(PAY.buyer.phone)}" oninput="PAY.buyer.phone=this.value"><input class="ps-in" type="email" placeholder="Email (optional)" value="${esc(PAY.buyer.cemail)}" oninput="PAY.buyer.cemail=this.value"></div>
         <div class="chips" style="margin-top:8px">${['Student', 'Parent', 'Staff', 'Other'].map(r => `<button target="_self" class="chip ${PAY.buyer.role === r ? 'on' : ''}" onclick="PAY.buyer.role='${r}';drawCart()">${r}</button>`).join('')}</div>
-        <div class="ps-lbl">They collect the pre-order at</div><div class="chips">${Object.keys(D.settings.collect).map(k => `<button target="_self" class="chip ${PAY.collect === k ? 'on' : ''}" onclick="PAY.collect='${k}';drawCart()">${esc(D.settings.collect[k])}</button>`).join('')}</div></div>` : ''}
+        <div class="ps-lbl">They collect it at</div><div class="chips">${Object.keys(D.settings.collect).map(k => `<button target="_self" class="chip ${PAY.collect === k ? 'on' : ''}" onclick="PAY.collect='${k}';drawCart()">${esc(D.settings.collect[k])}</button>`).join('')}</div></div>` : ''}
       ${donHTML()}
       <div class="sh-sec"><div class="lbl">How do they pay?${hasPre && hasNow ? ' (one payment for everything)' : ''}</div>
         ${methods.length ? '' : '<div class="warnline">Every payment method is switched off on the Control page. Ask an admin to turn one on.</div>'}<div class="pays">${methods.map(([k, l]) => `<button target="_self" class="${m === k ? 'on' : ''}" onclick="setPay('${k}')">${l}</button>`).join('')}</div>
@@ -532,9 +549,9 @@
     const m = PAY.method, hasPre = CART.some(l => l.pre), hasNow = CART.some(l => !l.pre);
     if (hasPre) {
       const b = PAY.buyer;
-      if (b.name.trim().length < 2) return ckErr('Type the buyer\'s name (for the pre-order).');
-      if (b.phone.replace(/\D/g, '').length < 8 && !/@/.test(b.cemail)) return ckErr('Type their phone (or email), so we can tell them when the pre-order arrives.');
-      if (!PAY.collect) return ckErr('Pick where they collect the pre-order.');
+      if (b.name.trim().length < 2) return ckErr('Type the buyer\'s name (for the order they collect later).');
+      if (b.phone.replace(/\D/g, '').length < 8 && !/@/.test(b.cemail)) return ckErr('Type their phone (or email), so we can reach them about their order.');
+      if (!PAY.collect) return ckErr('Pick where they collect it.');
     }
     if (!m) return ckErr('Pick how they pay.');
     if (PHOTO.includes(m) && !PAY.photo) return ckErr('Take a photo of the payment with your phone and tick the box.');
@@ -550,13 +567,13 @@
   function finishSale() {
     if (!checkPay()) return;
     const hasPre = CART.some(l => l.pre);
-    if (hasPre && !navigator.onLine) return ckErr('A pre-order needs internet (to get an order number). Try again when you\'re online, or take the pre-order items out.');
+    if (hasPre && !navigator.onLine) return ckErr('Pre-orders and pick up later need internet (to get an order number). Try again when you\'re online, or take those items out.');
     const b = PAY.buyer;
     const sale = { id: PAY.sid || uid('S'), at: Date.now(), pay: PAY.method, photo: !!PAY.photo, helper: PAY.helper.trim(), note: PAY.note.trim(), owes: PAY.owes.trim(), reason: PAY.reason.trim(),
-      lines: CART.map(l => l.custom ? { custom: l.custom, price: l.price, qty: l.qty } : Object.assign({ key: l.key, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty }, l.pre ? { pre: true } : { discount: l.discount || 0, reason: l.reason || '' })) };
+      lines: CART.map(l => l.custom ? { custom: l.custom, price: l.price, qty: l.qty } : Object.assign({ key: l.key, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty }, l.pre ? (l.hold ? { pre: true, hold: true } : { pre: true }) : { discount: l.discount || 0, reason: l.reason || '' })) };
     if (hasPre) { sale.buyer = { name: b.name.trim(), phone: b.phone.trim(), cemail: b.cemail.trim(), role: b.role }; sale.collect = PAY.collect; }
     if (donOf()) { sale.donation = donOf(); if (PAY.kept) sale.keptChange = true; }
-    const shown = { total: grandTot(), items: CART.map(l => ({ name: (l.custom || (prod(l.key) || {}).name) + (l.pre ? ' (pre-order)' : ''), opt: optText(l), qty: l.qty, net: lineNet(l) })).concat(donOf() ? [{ name: 'Donation', opt: PAY.kept ? 'kept the change' : '', qty: 1, net: donOf() }] : []), by: (ME ? ME.name : '') + (sale.helper ? ' + ' + sale.helper : '') };
+    const shown = { total: grandTot(), items: CART.map(l => ({ name: (l.custom || (prod(l.key) || {}).name) + (l.hold ? ' (pick up later)' : l.pre ? ' (pre-order)' : ''), opt: optText(l), qty: l.qty, net: lineNet(l) })).concat(donOf() ? [{ name: 'Donation', opt: PAY.kept ? 'kept the change' : '', qty: 1, net: donOf() }] : []), by: (ME ? ME.name : '') + (sale.helper ? ' + ' + sale.helper : '') };
     ls.set('woahPosHelper', PAY.helper.trim());
     if (!hasPre) {
       QUEUE.push({ sale, shown, err: '' }); ls.set('woahPosQueue', QUEUE);
@@ -567,9 +584,10 @@
     call({ action: 'posSale', sale }).then(r => {
       BUSY = false; if (r.day) DAY = r.day;
       CART = []; PAY = null; cartChanged(); SHEET = 'done';
-      document.getElementById('sheet').innerHTML = sheetHead('Sale saved', 'Tell ' + esc(r.buyer || 'the buyer') + ' their pre-order number:') + `<div class="done-no">${esc(r.order || '')}</div>
+      refreshStock();
+      document.getElementById('sheet').innerHTML = sheetHead('Sale saved', 'Tell ' + esc(r.buyer || 'the buyer') + ' their order number:') + `<div class="done-no">${esc(r.order || '')}</div>
         ${shown.items.map(i => `<div class="cl"><div class="ln">${i.qty} × ${esc(i.name)} <span class="o">${esc(i.opt)}</span></div><div class="pr">${rp(i.net)}</div></div>`).join('')}
-        <div class="ps-note">${r.paidNow ? 'Paid in this sale.' : 'Not paid yet: they pay when they collect.'} Pre-order collect at ${esc(r.collect || '')}. ${PRACTICE ? 'Practice: you can find it in the Collect tab.' : 'It\'s in Shop → Orders now.'}</div>
+        <div class="ps-note">${r.paidNow ? 'Paid in this sale.' : 'Not paid yet: they pay when they collect.'} ${r.hold && !r.preOnly ? 'Put aside for them, collect' : r.hold ? 'Collect' : 'Pre-order collect'} at ${esc(r.collect || '')}. ${PRACTICE ? 'Practice: you can find it in the Collect tab.' : 'It\'s in Shop → Orders now.'}</div>
         <div class="sh-f"><div class="tot">Total<b>${rp(shown.total)}</b></div><button target="_self" class="btn-main" onclick="closeSheet()">Done</button></div>`;
     }).catch(e => { BUSY = false; PAY.err = e.message; drawCart(); });
   }
@@ -596,7 +614,7 @@
     call({ action: 'posSale', sale: q.sale }).then(r => {
       const was = QUEUE.shift(); ls.set('woahPosQueue', QUEUE); if (was && was.sale.pay === 'later') loadUnpaid(); if (r.day) DAY = r.day; DAYSEL = DAY ? DAY.name : DAYSEL;
       SYNCING = false; drawQueue(); if (TAB === 'today') drawToday();
-      if (QUEUE.length) sync(); else if (manual) toast('All sales sent');
+      if (QUEUE.length) sync(); else { if (manual) toast('All sales sent'); refreshStock(); }
     }).catch(e => {
       SYNCING = false;
       const net = e instanceof TypeError || /fetch|network|load failed/i.test(e.message || '');
@@ -881,7 +899,7 @@
         const mine = ME && x.by.split(' + ')[0] === ME.name, who = owesOf(x);
         return `<div class="oc"><div class="h"><div><b>${esc(who || 'Not written down')}</b> <span class="sub">${esc(day.name)} · ${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · sold by ${esc(x.by)}</span></div><span class="pill bad">${rp(x.total)}</span></div>
           ${x.items.filter(i => !i.cancelled).map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)}</span><span>${rp(i.amount)}</span></div>`).join('')}
-          <div class="acts">${mine || admin ? `<button target="_self" class="primary" onclick="payNow('${esc(x.sale)}')">They paid…</button>` : `<span class="sub">Ask ${esc(x.by.split(' + ')[0])} or an admin to mark it paid.</span>`}</div></div>`;
+          <div class="acts">${mine || admin ? `<button target="_self" class="primary" onclick="payNow('${esc(x.sale)}')">They paid…</button><button target="_self" onclick="openEdit('${esc(day.name)}','${esc(x.sale)}')">Edit / remove items</button><button target="_self" class="danger" onclick="voidSale('${esc(day.name)}','${esc(x.sale)}')">Cancel sale</button>` : `<span class="sub">Ask ${esc(x.by.split(' + ')[0])} or an admin to mark it paid or cancel it.</span>`}</div></div>`;
       }).join('') : '<div class="card">Nobody owes anything right now.</div>'}</div>`;
   }
   function payNow(saleId) {
@@ -1021,8 +1039,8 @@
     }).catch(e => { BUSY = false; err(e.message); });
   }
   function voidSale(day, sale, undo) {
-    if (!undo && !confirm('Cancel this sale? Use this for mistakes. Its stock comes back.')) return;
-    call({ action: 'posVoid', day, sale, undo }).then(r => { if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (RQ.trim()) loadAllDays().then(findReceipt); if (r.revisitDays) { RV = r.revisitDays; drawTabs(); } drawToday(); toast(undo ? 'Sale back' : 'Sale cancelled'); }).catch(e => alert(e.message));
+    if (!undo && !confirm(TAB === 'unpaid' ? 'Cancel this unpaid sale? It comes off the "Not paid" list and its stock comes back. You can bring it back from the Sales & check tab.' : 'Cancel this sale? Use this for mistakes. Its stock comes back.')) return;
+    call({ action: 'posVoid', day, sale, undo }).then(r => { if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (RQ.trim()) loadAllDays().then(findReceipt); if (r.revisitDays) { RV = r.revisitDays; drawTabs(); } if (TAB === 'unpaid') { UNPAID = UNPAID && UNPAID.filter(u => u.x.sale !== sale); drawUnpaid(); drawTabs(); loadUnpaid(); } else drawToday(); refreshStock(); toast(undo ? 'Sale back' : 'Sale cancelled'); }).catch(e => alert(e.message));
   }
   function domSale(day, sale, on) {
     call({ action: 'posDom', day, sale, on }).then(r => { DAY = r.day; drawToday(); }).catch(e => { alert(e.message); drawToday(); });

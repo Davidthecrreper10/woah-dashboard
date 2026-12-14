@@ -97,13 +97,13 @@ const SIM = (() => {
     });
     const res = { sale: id };
     if (preL.length) {
-      const pre = preL.map(l => { const v = line(l); if (!v.preorder) throw err(v.product + ' isn\'t open for pre-orders.'); if (!(v.price > 0)) throw err(v.product + ' has no price yet in Dom\'s sheet.'); return Object.assign(v, { qty: Math.max(1, Math.min(20, Math.floor(Number(l.qty) || 1))) }); });
+      const pre = preL.map(l => { const v = line(l); if (l.hold) return Object.assign(v, { qty: Math.max(1, Math.min(20, Math.floor(Number(l.qty) || 1))), hold: true }); if (!v.preorder) throw err(v.product + ' isn\'t open for pre-orders.'); if (!(v.price > 0)) throw err(v.product + ' has no price yet in Dom\'s sheet.'); return Object.assign(v, { qty: Math.max(1, Math.min(20, Math.floor(Number(l.qty) || 1))) }); });
       const order = 'WOAH-' + (++s.seq + 100), paidNow = pay !== 'later';
       orders().push({ order, placed: Date.now(), name: buyer.name, email: buyer.email, phone: buyer.phone, pay: paidNow ? PAYTEXT[pay] + ' (at the stall)' : 'Cash at pick-up', paid: paidNow ? 'Yes' : 'No', proof: '',
-        collect: D.settings.collect[x.collect], status: 'Waiting for stock', total: pre.reduce((a, l) => a + l.price * l.qty, 0), notes: 'Practice pre-order',
-        items: pre.map(l => ({ product: l.product, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty, price: l.price, type: 'Pre-order', status: 'Waiting for stock' })) });
-      if (paidNow) pre.forEach(l => items.push({ product: 'Pre-order ' + order + ': ' + nm(l), item: l.item, qty: l.qty, amount: l.price * l.qty, discount: 0, reason: '', brand: brand(l.product), kind: 'Pre-order', cancelled: false }));
-      Object.assign(res, { order, buyer: buyer.name, collect: D.settings.collect[x.collect], paidNow, preTotal: pre.reduce((a, l) => a + l.price * l.qty, 0) });
+        collect: D.settings.collect[x.collect], status: pre.every(l => l.hold) ? 'Ready to collect' : 'Waiting for stock', total: pre.reduce((a, l) => a + l.price * l.qty, 0), notes: 'Practice order',
+        items: pre.map(l => ({ product: l.product, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty, price: l.price, type: l.hold ? 'Buy now' : 'Pre-order', status: l.hold ? 'Ready to collect' : 'Waiting for stock' })) });
+      if (paidNow) pre.forEach(l => items.push({ product: (l.hold ? 'Pick up later ' : 'Pre-order ') + order + ': ' + nm(l), item: l.item, qty: l.qty, amount: l.price * l.qty, discount: 0, reason: '', brand: brand(l.product), kind: l.hold ? 'Shop order' : 'Pre-order', cancelled: false }));
+      Object.assign(res, { order, buyer: buyer.name, collect: D.settings.collect[x.collect], paidNow, preTotal: pre.reduce((a, l) => a + l.price * l.qty, 0), hold: pre.some(l => l.hold), preOnly: pre.some(l => !l.hold) });
     }
     if (don) items.push({ product: 'Donation', item: '', qty: 1, amount: don, discount: 0, reason: x.keptChange ? 'Kept the change' : '', brand: '', kind: 'Donation', cancelled: false });
     if (items.length) addSale(id, items[0].kind, PAY[pay], by, note, items);

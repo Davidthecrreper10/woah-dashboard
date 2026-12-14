@@ -1,9 +1,9 @@
-const CACHE = 'woah-app-v30';
+const CACHE = 'woah-app-v31';
 const SHELL = [
   './', 'index.html', 'home.html', 'handlers.html', 'email.html', 'partners.html', 'profile.html', 'pipeline.html', 'shop.html',
   'sell.html', 'stock.html', 'gaps.html', 'control.html', 'install.html',
-  'style.css?v=12', 'woah.css?v=8', 'ledger.css?v=2', 'tide.css?v=3', 'common.js?v=16', 'extras.js?v=3', 'phone.js?v=7', 'home.js?v=2', 'phone.css?v=4', 'handle.js?v=13', 'mass.js?v=3', 'outreach.js?v=4',
-  'practice.js?v=8', 'receipts.js?v=1', 'reach.js?v=2', 'theme.js?v=12',
+  'style.css?v=12', 'woah.css?v=8', 'ledger.css?v=2', 'tide.css?v=3', 'common.js?v=17', 'extras.js?v=3', 'phone.js?v=7', 'home.js?v=2', 'phone.css?v=4', 'handle.js?v=13', 'mass.js?v=3', 'outreach.js?v=4',
+  'practice.js?v=9', 'receipts.js?v=1', 'reach.js?v=2', 'theme.js?v=12',
   'img/icon.png?v=2', 'img/chris.webp', 'img/logo-light.webp', 'img/logo-dark.webp', 'img/xendit-qr.png',
   'app.webmanifest', 'pos.webmanifest', 'img/app/icon-192.png', 'img/app/pos-icon-192.png'
 ];

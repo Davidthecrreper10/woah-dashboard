@@ -6,7 +6,7 @@ if (!EMAIL) KEY = '';   // old logins without an email: ask once
 
 // plain text, no cookies: works whatever Google accounts the browser has
 function call(body, tries) {
-  const fb = !tries && window.woahFb ? window.woahFb.start() : null;
+  const fb = !tries && !body.quiet && window.woahFb ? window.woahFb.start() : null;
   return fetch(API, { method: 'POST', credentials: 'omit', redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: KEY, email: EMAIL }, body)) })
     .then(r => r.json())
