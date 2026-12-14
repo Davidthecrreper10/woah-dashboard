@@ -532,7 +532,7 @@
         <input class="ps-in" placeholder="Name" value="${esc(PAY.buyer.name)}" oninput="PAY.buyer.name=this.value">
         <div class="ps-row2" style="margin-top:6px"><input class="ps-in" inputmode="tel" placeholder="Phone (WhatsApp)" value="${esc(PAY.buyer.phone)}" oninput="PAY.buyer.phone=this.value"><input class="ps-in" type="email" placeholder="Email (optional)" value="${esc(PAY.buyer.cemail)}" oninput="PAY.buyer.cemail=this.value"></div>
         <div class="chips" style="margin-top:8px">${['Student', 'Parent', 'Staff', 'Other'].map(r => `<button target="_self" class="chip ${PAY.buyer.role === r ? 'on' : ''}" onclick="PAY.buyer.role='${r}';drawCart()">${r}</button>`).join('')}</div>
-        <div class="ps-lbl">They collect it at</div><div class="chips">${Object.keys(D.settings.collect).map(k => `<button target="_self" class="chip ${PAY.collect === k ? 'on' : ''}" onclick="PAY.collect='${k}';drawCart()">${esc(D.settings.collect[k])}</button>`).join('')}</div></div>` : ''}
+        <div class="ps-lbl">They collect it at</div><div class="chips">${Object.keys(D.settings.collect).filter(k => k !== 'gate' || onlyHold).map(k => `<button target="_self" class="chip ${PAY.collect === k ? 'on' : ''}" onclick="PAY.collect='${k}';drawCart()">${esc(D.settings.collect[k])}</button>`).join('')}</div></div>` : ''}
       ${donHTML()}
       <div class="sh-sec"><div class="lbl">How do they pay?${hasPre && hasNow ? ' (one payment for everything)' : ''}</div>
         ${methods.length ? '' : '<div class="warnline">Every payment method is switched off on the Control page. Ask an admin to turn one on.</div>'}<div class="pays">${methods.map(([k, l]) => `<button target="_self" class="${m === k ? 'on' : ''}" onclick="setPay('${k}')">${l}</button>`).join('')}</div>
@@ -552,6 +552,7 @@
       if (b.name.trim().length < 2) return ckErr('Type the buyer\'s name (for the order they collect later).');
       if (b.phone.replace(/\D/g, '').length < 8 && !/@/.test(b.cemail)) return ckErr('Type their phone (or email), so we can reach them about their order.');
       if (!PAY.collect) return ckErr('Pick where they collect it.');
+      if (PAY.collect === 'gate' && CART.some(l => l.pre && !l.hold)) return ckErr('The morning gate is only for pick up later items. Pick Spirit Friday or Shanti House for the pre-order.');
     }
     if (!m) return ckErr('Pick how they pay.');
     if (PHOTO.includes(m) && !PAY.photo) return ckErr('Take a photo of the payment with your phone and tick the box.');
