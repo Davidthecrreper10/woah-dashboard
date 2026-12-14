@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="ledger.css?v=2">
 <link rel="stylesheet" href="tide.css?v=3">
 <link rel="stylesheet" href="phone.css?v=4">
-<script src="theme.js?v=12"></script>
+<script src="theme.js?v=13"></script>
 <style>
   .sp-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
   .sp-stats { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -948,7 +948,7 @@
   function odEdSel(id, k, f, val) { OED[id].lines[k][f] = val; OED[id].err = ''; drawOrdersList(); }
   function odEdHTML(o) {
     const s = OED[o.order], id = esc(o.order), J = v => esc(JSON.stringify(v)), inDom = o.pos && (o.pos.state === 'sent' || o.pos.state === 'part');
-    const inp = (f, v, ph, mode) => `<input value="${esc(v)}" placeholder="${esc(ph)}" ${mode ? `inputmode="${mode}"` : ''} oninput="OED[${J(o.order)}].${f}=this.value">`;
+    const inp = (f, v, ph, mode) => `<input autocomplete="chrome-off" name="woah-ed-${f}" value="${esc(v)}" placeholder="${esc(ph)}" ${mode ? `inputmode="${mode}"` : ''} oninput="OED[${J(o.order)}].${f}=this.value">`;
     const spots = [...new Set([...Object.values((OD.settings || {}).collect || {}), o.collect].filter(Boolean))];
     const lineHTML = k => {
       const i = o.items[k], l = s.lines[k], p = odEdProd(i, l), v = odEdVar(p, l);

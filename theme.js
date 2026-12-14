@@ -413,7 +413,9 @@ void main() {
   const fbFind = () => FB.btn && FB.btn.isConnected ? FB.btn : (FB.on ? [...document.querySelectorAll('[onclick]')].find(x => x.getAttribute('onclick') === FB.on && x.offsetParent) : null);
   const picked = el => el && (el.matches('.on, .active, .sel, .selected, [aria-selected="true"], [aria-pressed="true"]') || !!el.querySelector('input:checked'));
   document.addEventListener('click', e => {
-    const t = e.target.closest('button, a.btn, .chip, label, [role="tab"], [onclick]'); if (!t || t.closest('nav.pages, .w-panel')) return;
+    if (e.target.closest('input, textarea, select, [contenteditable]')) return;   // typing in a box: no bounce
+    const t = e.target.closest('button, a.btn, .chip, [role="tab"], .m-list > label'); if (!t || t.closest('nav.pages, .w-panel')) return;
+    const r = t.getBoundingClientRect(); if (r.width * r.height > 90000) return;   // never bounce big cards or panels
     FB.btn = t; FB.on = t.getAttribute('onclick') || ''; FB.at = Date.now();
     setTimeout(() => { const el = fbFind(); if (el && !el.classList.contains('w-shake')) fbAdd(el, picked(el) ? 'w-pick' : 'w-tap', 450); }, 40);
   }, true);   // before the page's own onclick, so errors it shows are tied to this press

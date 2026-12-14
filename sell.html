@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="ledger.css?v=2">
 <link rel="stylesheet" href="tide.css?v=3">
 <link rel="stylesheet" href="phone.css?v=4">
-<script src="theme.js?v=12"></script>
+<script src="theme.js?v=13"></script>
 <style>
   /* no tap animations: the till must feel instant */
   #view.w-swap, #view .w-swap, #view .w-row, #view .w-in, #sheet.w-swap, #sheet .w-swap, #sheet .w-row, #sheet .w-in, #side.w-swap, #side .w-swap, #side .w-row, #side .w-in, #tabs .w-row { animation: none !important; }
@@ -314,8 +314,8 @@
   function openCustom() {
     SHEET = 'custom';
     document.getElementById('sheet').innerHTML = sheetHead('Other item', 'Something that isn\'t in Dom\'s sheet. It\'s saved with this name, so tell Dom afterwards.')
-      + `<div class="ps-lbl">Name</div><input class="ps-in" id="cuN" placeholder="e.g. Old poster">
-      <div class="ps-row2"><div><div class="ps-lbl">Price each (Rp)</div><input class="ps-in" id="cuP" inputmode="numeric" placeholder="50000"></div><div><div class="ps-lbl">How many</div><input class="ps-in" id="cuQ" inputmode="numeric" value="1"></div></div>
+      + `<div class="ps-lbl">Name</div><input class="ps-in" autocomplete="off" id="cuN" placeholder="e.g. Old poster">
+      <div class="ps-row2"><div><div class="ps-lbl">Price each (Rp)</div><input class="ps-in" autocomplete="off" id="cuP" inputmode="numeric" placeholder="50000"></div><div><div class="ps-lbl">How many</div><input class="ps-in" autocomplete="off" id="cuQ" inputmode="numeric" value="1"></div></div>
       <div class="badline" id="cuE"></div><div class="sh-f"><button target="_self" class="btn-main" onclick="addCustom()">Add to cart</button></div>`;
     openSheet(); setTimeout(() => document.getElementById('cuN').focus(), 50);
   }
@@ -340,7 +340,7 @@
     const amt = `<div class="amt">${rp(tot)}</div>`;
     if (m === 'cash') {
       const quick = [tot, 50000, 100000, 200000, 500000, 1000000].filter((x, i, a) => x >= tot && a.indexOf(x) === i).slice(0, 5);
-      return `<div class="ps-lbl">Cash received (optional)</div><input class="ps-in" id="got" inputmode="numeric" placeholder="${tot}" value="${esc(PAY.got)}" oninput="PAY.got=this.value;document.getElementById('chg').outerHTML=changeHTML(grandTot())">
+      return `<div class="ps-lbl">Cash received (optional)</div><input class="ps-in" autocomplete="off" id="got" inputmode="numeric" placeholder="${tot}" value="${esc(PAY.got)}" oninput="PAY.got=this.value;document.getElementById('chg').outerHTML=changeHTML(grandTot())">
         <div class="quick" ${tot ? '' : 'hidden'}>${quick.map(x => `<button target="_self" onclick="PAY.got='${x}';drawCart()">${x === tot ? 'Exact' : rp(x)}</button>`).join('')}</div>${changeHTML(tot)}`;
     }
     if (m === 'qris') return `<div class="payinfo"><img src="${QRIS_IMG}" alt="WOAH QRIS code">${amt}<div class="sub">They scan with any banking / e-wallet app and type this amount.</div>${photoBox(PAY)}</div>`;
@@ -350,8 +350,8 @@
     }
     if (m === 'transfer') return `<div class="payinfo">${D.settings.bank ? `<div class="bank">${esc(D.settings.bank)}</div>` : '<div class="warnline">No bank details yet (Settings tab of the WOAH Shop sheet).</div>'}${amt}${photoBox(PAY)}</div>`;
     if (m === 'later') return !CART.some(l => !l.pre) ? '<div class="ps-note">They pay when they collect the pre-order (or any time from the Collect tab).</div>'
-      : `<div class="ps-lbl">Who still has to pay?</div><input class="ps-in" placeholder="Name and phone" value="${esc(PAY.owes)}" oninput="PAY.owes=this.value"><div class="ps-note">It shows as "Outstanding" in the Sales Tracker.${CART.some(l => l.pre) ? ' The pre-order is marked not paid; they pay when they collect it.' : ''}</div>`;
-    if (m === 'foc') return `<div class="ps-lbl">Why is it free?</div><input class="ps-in" placeholder="e.g. prize for the surf contest" value="${esc(PAY.reason)}" oninput="PAY.reason=this.value">`;
+      : `<div class="ps-lbl">Who still has to pay?</div><input class="ps-in" autocomplete="off" placeholder="Name and phone" value="${esc(PAY.owes)}" oninput="PAY.owes=this.value"><div class="ps-note">It shows as "Outstanding" in the Sales Tracker.${CART.some(l => l.pre) ? ' The pre-order is marked not paid; they pay when they collect it.' : ''}</div>`;
+    if (m === 'foc') return `<div class="ps-lbl">Why is it free?</div><input class="ps-in" autocomplete="off" placeholder="e.g. prize for the surf contest" value="${esc(PAY.reason)}" oninput="PAY.reason=this.value">`;
     return '';
   }
   function changeHTML(tot) {
@@ -371,7 +371,7 @@
     const chip = (v, l) => `<button target="_self" class="chip ${(!PAY.donOther && d === v) ? 'on' : ''}" onclick="setDon(${v})">${l}</button>`;
     return `<div class="sh-sec"><div class="lbl">Donation (optional)</div>
       <div class="chips">${chip(0, 'No thanks')}${[10000, 25000, 50000, 100000].map(v => chip(v, rp(v))).join('')}<button target="_self" class="chip ${PAY.donOther ? 'on' : ''}" onclick="setDon('other')">Other</button></div>
-      ${PAY.donOther ? `<input class="ps-in" id="donIn" inputmode="numeric" placeholder="Amount in Rp" value="${d || ''}" oninput="donInput(this.value)" style="margin-top:8px">` : ''}
+      ${PAY.donOther ? `<input class="ps-in" autocomplete="off" id="donIn" inputmode="numeric" placeholder="Amount in Rp" value="${d || ''}" oninput="donInput(this.value)" style="margin-top:8px">` : ''}
       ${d ? `<div class="ps-note">${PAY.kept ? 'Kept change: ' : ''}${rp(d)} donation, added to the total. It's listed in "All donations" on Sales &amp; check (not in Dom's sheet).</div>` : ''}
       ${d && (m === 'foc' || m === 'later') ? '<div class="warnline">A donation has to be paid now: pick Cash, QRIS, Card or Transfer.</div>' : ''}</div>`;
   }
@@ -511,7 +511,7 @@
     return `<div class="cl">${p && photoFor(p, l.colour) ? `<div class="th"><img src="${esc(photoFor(p, l.colour))}" alt="" loading="lazy"></div>` : ''}<div class="ln"><b>${esc(name)}</b>${pre ? (l.hold ? ' <span class="pill">pick up later</span>' : ' <span class="pill warn">pre-order</span>') : ''}${l.custom ? ' <span class="pill">not in Dom\'s sheet</span>' : ''}<div class="o">${esc(optText(l))}${optText(l) ? ' · ' : ''}${rp(linePrice(l))} each</div>
         <div class="ctl"><span class="qty sm"><button target="_self" onclick="lineQty(${i},-1)">−</button><span>${l.qty}</span><button target="_self" onclick="lineQty(${i},1)">+</button></span>
         ${pre ? '' : `<button target="_self" class="lnk" onclick="lineDisc(${i})">${l.discount ? 'Change discount' : 'Discount'}</button>`}<button target="_self" class="lnk" onclick="lineDel(${i})">Remove</button></div>
-        ${l.dopen && !side && !pre ? `<div class="ps-lbl" style="margin-top:8px">Discount: how much LESS they pay (Rp off, not the new price)</div><div class="disc"><input class="ps-in" id="dd${i}" inputmode="numeric" placeholder="Rp off, e.g. 20000" value="${l.discount || ''}" oninput="discSet(${i},'discount',this.value)"><input class="ps-in" id="dr${i}" placeholder="Reason (e.g. small stain)" value="${esc(l.reason || '')}" oninput="discSet(${i},'reason',this.value)"></div>${l.discount ? `<div class="o">They pay ${rp(net)} instead of ${rp(full)}${net === 0 ? ': that makes it free' : ''}</div>` : ''}` : l.discount && !pre ? `<div class="o">−${rp(l.discount)}: ${esc(l.reason || 'no reason yet')}</div>` : ''}</div>
+        ${l.dopen && !side && !pre ? `<div class="ps-lbl" style="margin-top:8px">Discount: how much LESS they pay (Rp off, not the new price)</div><div class="disc"><input class="ps-in" autocomplete="off" id="dd${i}" inputmode="numeric" placeholder="Rp off, e.g. 20000" value="${l.discount || ''}" oninput="discSet(${i},'discount',this.value)"><input class="ps-in" autocomplete="off" id="dr${i}" placeholder="Reason (e.g. small stain)" value="${esc(l.reason || '')}" oninput="discSet(${i},'reason',this.value)"></div>${l.discount ? `<div class="o">They pay ${rp(net)} instead of ${rp(full)}${net === 0 ? ': that makes it free' : ''}</div>` : ''}` : l.discount && !pre ? `<div class="o">−${rp(l.discount)}: ${esc(l.reason || 'no reason yet')}</div>` : ''}</div>
       <div class="pr">${l.discount && !pre ? `<s>${rp(full)}</s>` : ''}${rp(net)}</div></div>`;
   }
   function drawCart() {
@@ -529,8 +529,8 @@
     document.getElementById('sheet').innerHTML = sheetHead('Checkout', countOf(CART) + ' item' + (countOf(CART) > 1 ? 's' : '') + (hasPre ? (onlyHold ? ' · picked up later' : hasHold ? ' · some collected later' : ' · includes a pre-order') : ''))
       + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${group('now', 'Take now')}${group('hold', 'Pick up later (put aside, in stock)')}${group('pre', 'Pre-order (collect when it arrives)')}</div>
       ${hasPre ? `<div class="sh-sec"><div class="lbl">Buyer (for ${forWhat})</div>
-        <input class="ps-in" placeholder="Name" value="${esc(PAY.buyer.name)}" oninput="PAY.buyer.name=this.value">
-        <div class="ps-row2" style="margin-top:6px"><input class="ps-in" inputmode="tel" placeholder="Phone (WhatsApp)" value="${esc(PAY.buyer.phone)}" oninput="PAY.buyer.phone=this.value"><input class="ps-in" type="email" placeholder="Email (optional)" value="${esc(PAY.buyer.cemail)}" oninput="PAY.buyer.cemail=this.value"></div>
+        <input class="ps-in" autocomplete="chrome-off" name="woah-buyer-n" placeholder="Name" value="${esc(PAY.buyer.name)}" oninput="PAY.buyer.name=this.value">
+        <div class="ps-row2" style="margin-top:6px"><input class="ps-in" autocomplete="chrome-off" name="woah-buyer-p" inputmode="tel" placeholder="Phone (WhatsApp)" value="${esc(PAY.buyer.phone)}" oninput="PAY.buyer.phone=this.value"><input class="ps-in" autocomplete="chrome-off" name="woah-buyer-e" inputmode="email" placeholder="Email (optional)" value="${esc(PAY.buyer.cemail)}" oninput="PAY.buyer.cemail=this.value"></div>
         <div class="chips" style="margin-top:8px">${['Student', 'Parent', 'Staff', 'Other'].map(r => `<button target="_self" class="chip ${PAY.buyer.role === r ? 'on' : ''}" onclick="PAY.buyer.role='${r}';drawCart()">${r}</button>`).join('')}</div>
         <div class="ps-lbl">They collect it at</div><div class="chips">${Object.keys(D.settings.collect).filter(k => k !== 'gate' || onlyHold).map(k => `<button target="_self" class="chip ${PAY.collect === k ? 'on' : ''}" onclick="PAY.collect='${k}';drawCart()">${esc(D.settings.collect[k])}</button>`).join('')}</div></div>` : ''}
       ${donHTML()}
@@ -538,8 +538,8 @@
         ${methods.length ? '' : '<div class="warnline">Every payment method is switched off on the Control page. Ask an admin to turn one on.</div>'}<div class="pays">${methods.map(([k, l]) => `<button target="_self" class="${m === k ? 'on' : ''}" onclick="setPay('${k}')">${l}</button>`).join('')}</div>
         ${payBox(m, grandTot())}</div>
       <div class="sh-sec"><div class="lbl">Extra</div>
-        <input class="ps-in" placeholder="Selling with (optional), e.g. Nila" value="${esc(PAY.helper)}" oninput="PAY.helper=this.value" style="margin-bottom:6px">
-        <input class="ps-in" placeholder="Note (optional)" value="${esc(PAY.note)}" oninput="PAY.note=this.value"></div>
+        <input class="ps-in" autocomplete="off" placeholder="Selling with (optional), e.g. Nila" value="${esc(PAY.helper)}" oninput="PAY.helper=this.value" style="margin-bottom:6px">
+        <input class="ps-in" autocomplete="off" placeholder="Note (optional)" value="${esc(PAY.note)}" oninput="PAY.note=this.value"></div>
       <div class="badline" id="ckErr">${esc(PAY.err || '')}</div>
       <div class="sh-f"><div class="tot">Total${donOf() ? ' <small>incl. ' + rp(donOf()) + ' donation</small>' : ''}<b id="ckTot">${rp(grandTot())}</b></div>
         <button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="finishSale()">${BUSY ? 'Saving…' : 'Finish sale'}</button></div>`;
@@ -676,13 +676,13 @@
     const d = Number(COL.don) || 0, chip = (v, l) => `<button target="_self" class="chip ${(!COL.donOther && d === v) ? 'on' : ''}" onclick="colSetDon(${v})">${l}</button>`;
     return `<div class="sh-sec"><div class="lbl">Donation (optional)</div>
       <div class="chips">${chip(0, 'No thanks')}${[10000, 25000, 50000, 100000].map(v => chip(v, rp(v))).join('')}<button target="_self" class="chip ${COL.donOther ? 'on' : ''}" onclick="colSetDon('other')">Other</button></div>
-      ${COL.donOther ? `<input class="ps-in" id="coldon" inputmode="numeric" placeholder="Amount in Rp" value="${d || ''}" oninput="colDonIn(this.value)" style="margin-top:8px">` : ''}
+      ${COL.donOther ? `<input class="ps-in" autocomplete="off" id="coldon" inputmode="numeric" placeholder="Amount in Rp" value="${d || ''}" oninput="colDonIn(this.value)" style="margin-top:8px">` : ''}
       ${d ? `<div class="ps-note">${rp(d)} donation, added to the total. It's listed in "All donations" on Sales &amp; check (not in Dom's sheet).</div>` : ''}</div>`;
   }
   function drawCollectSheet() {
     const o = COL.o, paid = o.paid === 'Yes' || o.paid === 'Proof sent', online = o.paid === 'Proof sent', ed = colEd(), sum = colSum(), don = colDonAmt(), tot = sum + don, m = COL.method;
     let box = '';
-    if (COL.take && m === 'cash') { const got = Number(String(COL.got).replace(/\D/g, '')) || 0, ch = got - tot; box = `<div class="ps-lbl">Cash received (optional)</div><input class="ps-in" id="colgot" inputmode="numeric" placeholder="${tot}" value="${esc(COL.got)}" oninput="COL.got=this.value;keepFocus(drawCollectSheet)">${got ? `<div class="change ${ch < 0 ? 'bad' : ''}">${ch < 0 ? 'Still missing' : 'Change to give back'}<b>${rp(Math.abs(ch))}</b></div>` : ''}`; }
+    if (COL.take && m === 'cash') { const got = Number(String(COL.got).replace(/\D/g, '')) || 0, ch = got - tot; box = `<div class="ps-lbl">Cash received (optional)</div><input class="ps-in" autocomplete="off" id="colgot" inputmode="numeric" placeholder="${tot}" value="${esc(COL.got)}" oninput="COL.got=this.value;keepFocus(drawCollectSheet)">${got ? `<div class="change ${ch < 0 ? 'bad' : ''}">${ch < 0 ? 'Still missing' : 'Change to give back'}<b>${rp(Math.abs(ch))}</b></div>` : ''}`; }
     if (COL.take && m === 'qris') box = `<div class="payinfo"><img src="${QRIS_IMG}" alt="WOAH QRIS"><div class="amt">${rp(tot)}</div>${photoBox(COL)}</div>`;
     if (COL.take && m === 'xendit') box = `<div class="payinfo"><img src="${XENDIT_IMG}" alt="Xendit QR"><div class="amt">${rp(tot)}</div>${photoBox(COL)}</div>`;
     if (COL.take && m === 'transfer') box = `<div class="payinfo">${D.settings.bank ? `<div class="bank">${esc(D.settings.bank)}</div>` : ''}<div class="amt">${rp(tot)}</div>${photoBox(COL)}</div>`;
@@ -692,10 +692,10 @@
         if (i.status === 'Cancelled') return '';
         const np = colPx(i, k), chg = np !== i.price, canEd = ed && COL.edit && i.type !== 'Donation';
         return `<div class="cl"><div class="ln">${i.qty} × ${esc(i.product)} <div class="o">${esc(optText(i))}${optText(i) ? ' · ' : ''}${esc(i.status)}${canEd ? ' · price each' : ''}</div></div>
-          <div class="pr">${canEd ? `<input class="ps-in" id="px${k}" inputmode="numeric" value="${esc(COL.px[k] !== undefined ? COL.px[k] : i.price)}" oninput="colPxIn(${k},this.value)" style="width:118px;font-size:14px;padding:8px 10px;text-align:right">` : (chg ? `<s class="sub">${rp(i.price * i.qty)}</s> ` : '') + rp(np * i.qty)}</div></div>`;
+          <div class="pr">${canEd ? `<input class="ps-in" autocomplete="off" id="px${k}" inputmode="numeric" value="${esc(COL.px[k] !== undefined ? COL.px[k] : i.price)}" oninput="colPxIn(${k},this.value)" style="width:118px;font-size:14px;padding:8px 10px;text-align:right">` : (chg ? `<s class="sub">${rp(i.price * i.qty)}</s> ` : '') + rp(np * i.qty)}</div></div>`;
       }).join('')}
       ${ed ? `<div style="margin-top:8px"><button target="_self" class="chip" onclick="COL.edit=!COL.edit;drawCollectSheet()">${COL.edit ? 'Done editing prices' : 'Price changed? Edit prices'}</button></div>
-      ${COL.edit && o.items.some((i, k) => i.status !== 'Cancelled' && colPx(i, k) !== i.price) ? `<input class="ps-in" placeholder="Why did the price change? (optional)" value="${esc(COL.why)}" oninput="COL.why=this.value" style="margin-top:8px">` : ''}` : ''}</div>
+      ${COL.edit && o.items.some((i, k) => i.status !== 'Cancelled' && colPx(i, k) !== i.price) ? `<input class="ps-in" autocomplete="off" placeholder="Why did the price change? (optional)" value="${esc(COL.why)}" oninput="COL.why=this.value" style="margin-top:8px">` : ''}` : ''}</div>
       ${paid ? `<div class="sh-sec"><div class="paidline">✓ ${online ? 'Paid online (' + esc(o.pay) + '). Nothing to pay here, just hand over the items.' : 'Already paid (' + esc(o.pay) + '). Nothing to pay here.'}</div></div>` : `<div class="sh-sec"><label class="tick"><input type="checkbox" ${COL.take ? 'checked' : ''} onchange="COL.take=this.checked;drawCollectSheet()"> Take payment now</label>
         ${COL.take ? `<div class="pays" style="margin-top:10px">${[['cash', 'Cash'], ['qris', 'QRIS'], ['xendit', 'Card (Xendit)'], ['transfer', 'Transfer']].filter(x => payOn(x[0])).map(([k, l]) => `<button target="_self" class="${m === k ? 'on' : ''}" onclick="COL.method='${k}';COL.photo=false;drawCollectSheet()">${l}</button>`).join('')}</div>${box}` : ''}</div>`}
       ${ed ? colDonHTML() : ''}
@@ -784,7 +784,7 @@
         ${COUNTED.map(m => { const sys = (s[m] || {}).amount || 0, v = CK[m] != null ? CK[m] : (day.counted[m] != null ? day.counted[m] : ''); const d = v === '' ? null : Number(v) - sys;
           return `<tr><td>${esc(m)}</td><td>${rp(sys)}</td><td><input inputmode="numeric" value="${esc(v)}" oninput="CK['${m}']=this.value.replace(/\\D/g,'');drawCheckDiff()" data-m="${esc(m)}"></td><td class="diff ${d == null ? '' : d === 0 ? 'ok' : 'bad'}" id="df-${m.replace(/\W/g, '')}">${d == null ? '' : d === 0 ? 'OK' : (d > 0 ? '+' : '−') + rp(Math.abs(d))}</td></tr>`; }).join('')}
         </table>
-        <div class="ps-lbl">Note (explain any difference)</div><input class="ps-in" id="ckNote" value="${esc(CK.note != null ? CK.note : day.check.note)}" oninput="CK.note=this.value">
+        <div class="ps-lbl">Note (explain any difference)</div><input class="ps-in" autocomplete="off" id="ckNote" value="${esc(CK.note != null ? CK.note : day.check.note)}" oninput="CK.note=this.value">
         <div class="sub" style="margin-top:6px">${day.check.by ? 'Last checked by ' + esc(day.check.by) + (day.check.at ? ' · ' + when(day.check.at) : '') : 'Not checked yet.'}</div>
         <div id="ckBtns">${ckBtnsHTML()}</div></div>
       <div class="ps-h">Send to Dom's sheet<span class="line"></span></div>
@@ -944,13 +944,13 @@
     const lineHTML = (l, i) => {
       const full = edFull(l), p = !l.custom && prod(l.key);
       const pick = l.custom != null
-        ? `<input class="ps-in" placeholder="Item name" value="${esc(l.custom)}" oninput="ED.lines[${i}].custom=this.value"><input class="ps-in" style="margin-top:6px" inputmode="numeric" placeholder="Price each (Rp)" value="${esc(l.price)}" oninput="edSet(${i},'price',this.value.replace(/\\D/g,''))">`
+        ? `<input class="ps-in" autocomplete="off" placeholder="Item name" value="${esc(l.custom)}" oninput="ED.lines[${i}].custom=this.value"><input class="ps-in" autocomplete="off" style="margin-top:6px" inputmode="numeric" placeholder="Price each (Rp)" value="${esc(l.price)}" oninput="edSet(${i},'price',this.value.replace(/\\D/g,''))">`
         : `<select class="ps-in" onchange="edSet(${i},'key',this.value,true)">${prods.map(q => `<option value="${esc(q.key)}" ${q.key === l.key ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}${p ? '' : '<option selected>(not in Dom\'s sheet any more)</option>'}</select>
            ${p && p.variants.length > 1 ? `<select class="ps-in" style="margin-top:6px" onchange="edSet(${i},'opt',this.value,true)">${p.variants.map(v => { const k = [v.colour || '', v.fit || '', v.size || ''].join('|'); return `<option value="${esc(k)}" ${k === [l.colour, l.fit, l.size].join('|') ? 'selected' : ''}>${esc(optText(v) || 'One size')} · ${rp(v.price)}</option>`; }).join('')}</select>` : ''}`;
       return `<div class="ed-l"><div class="ed-h"><b>Item ${i + 1}</b><button target="_self" class="ed-x" onclick="edDel(${i})" aria-label="Remove item">Remove</button></div>${pick}
-        <div class="ed-g"><label>Qty<input class="ps-in" inputmode="numeric" value="${esc(l.qty)}" onchange="edSet(${i},'qty',Math.max(1,Number(this.value.replace(/\\D/g,''))||1),true)"></label>
-          <label>Paid (full ${rp(full)})<input class="ps-in" inputmode="numeric" ${ED.pay === 'foc' ? 'disabled value="0"' : `placeholder="${full}" value="${esc(l.paid)}"`} oninput="edSet(${i},'paid',this.value.replace(/\\D/g,''))"></label></div>
-        <input class="ps-in" id="edR${i}" style="margin-top:6px;${edPaid(l) < full && ED.pay !== 'foc' ? '' : 'display:none'}" placeholder="Reason for the discount" value="${esc(l.reason)}" oninput="ED.lines[${i}].reason=this.value"></div>`;
+        <div class="ed-g"><label>Qty<input class="ps-in" autocomplete="off" inputmode="numeric" value="${esc(l.qty)}" onchange="edSet(${i},'qty',Math.max(1,Number(this.value.replace(/\\D/g,''))||1),true)"></label>
+          <label>Paid (full ${rp(full)})<input class="ps-in" autocomplete="off" inputmode="numeric" ${ED.pay === 'foc' ? 'disabled value="0"' : `placeholder="${full}" value="${esc(l.paid)}"`} oninput="edSet(${i},'paid',this.value.replace(/\\D/g,''))"></label></div>
+        <input class="ps-in" autocomplete="off" id="edR${i}" style="margin-top:6px;${edPaid(l) < full && ED.pay !== 'foc' ? '' : 'display:none'}" placeholder="Reason for the discount" value="${esc(l.reason)}" oninput="ED.lines[${i}].reason=this.value"></div>`;
     };
     const changedPay = ED.pay !== ED.orig;
     document.getElementById('sheet').innerHTML = sheetHead('Edit sale', esc(new Date(ED.x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + ' · ' + esc(ED.day) + ' · was ' + rp(ED.oldTotal))
@@ -958,12 +958,12 @@
         <div class="ed-add"><button target="_self" onclick="edAdd(false)">+ Add item</button><button target="_self" onclick="edAdd(true)">+ Extra item (not in Dom's list)</button></div></div>
       <div class="sh-sec"><div class="ps-lbl" style="margin-top:0">How they paid</div><div class="pays">${PAYS.filter(x => payOn(x[0]) || x[0] === ED.orig).map(([k, l]) => `<button target="_self" class="${ED.pay === k ? 'on' : ''}" onclick="ED.pay='${k}';ED.photo=ED.orig==='${k}'&&PHOTO.includes('${k}');drawEdit()">${l}</button>`).join('')}</div>
         ${PHOTO.includes(ED.pay) && changedPay ? `<label class="photo ${ED.photo ? 'ok' : ''}"><input type="checkbox" ${ED.photo ? 'checked' : ''} onchange="ED.photo=this.checked;this.parentNode.classList.toggle('ok',this.checked)"><span>I saw this payment go through and took a photo of it<small>Required when you change the payment to ${esc(PAY_LABEL[ED.pay])}.</small></span></label>` : ''}
-        ${ED.pay === 'later' ? `<div class="ps-lbl">Who still has to pay (name and phone)</div><input class="ps-in" value="${esc(ED.owes)}" oninput="ED.owes=this.value">` : ''}
-        ${ED.pay === 'foc' ? `<div class="ps-lbl">Why it's free</div><input class="ps-in" value="${esc(ED.foc)}" oninput="ED.foc=this.value">` : ''}
-        ${ED.pay !== 'later' && ED.pay !== 'foc' ? `<div class="ps-lbl">Donation (Rp)</div><input class="ps-in" inputmode="numeric" placeholder="0" value="${esc(ED.don)}" oninput="ED.don=this.value.replace(/\\D/g,'');edTotals()">` : ''}</div>
-      <div class="sh-sec"><div class="ps-lbl" style="margin-top:0">Sold by</div><input class="ps-in" value="${esc(ED.seller)}" oninput="ED.seller=this.value">
-        <div class="ps-lbl">Note</div><input class="ps-in" value="${esc(ED.note)}" oninput="ED.note=this.value">
-        <div class="ps-lbl">Why are you editing this sale? (required)</div><input class="ps-in" id="edWhy" placeholder="e.g. Wrong size rung up, they took a M" value="${esc(ED.why)}" oninput="ED.why=this.value">
+        ${ED.pay === 'later' ? `<div class="ps-lbl">Who still has to pay (name and phone)</div><input class="ps-in" autocomplete="off" value="${esc(ED.owes)}" oninput="ED.owes=this.value">` : ''}
+        ${ED.pay === 'foc' ? `<div class="ps-lbl">Why it's free</div><input class="ps-in" autocomplete="off" value="${esc(ED.foc)}" oninput="ED.foc=this.value">` : ''}
+        ${ED.pay !== 'later' && ED.pay !== 'foc' ? `<div class="ps-lbl">Donation (Rp)</div><input class="ps-in" autocomplete="off" inputmode="numeric" placeholder="0" value="${esc(ED.don)}" oninput="ED.don=this.value.replace(/\\D/g,'');edTotals()">` : ''}</div>
+      <div class="sh-sec"><div class="ps-lbl" style="margin-top:0">Sold by</div><input class="ps-in" autocomplete="off" value="${esc(ED.seller)}" oninput="ED.seller=this.value">
+        <div class="ps-lbl">Note</div><input class="ps-in" autocomplete="off" value="${esc(ED.note)}" oninput="ED.note=this.value">
+        <div class="ps-lbl">Why are you editing this sale? (required)</div><input class="ps-in" autocomplete="off" id="edWhy" placeholder="e.g. Wrong size rung up, they took a M" value="${esc(ED.why)}" oninput="ED.why=this.value">
         <div class="sub" style="margin-top:6px">The Sales Tracker keeps a note of who edited it and what it was before. Stock and the end-of-day check update by themselves.</div></div>
       <div class="badline">${esc(ED.err)}</div>
       <div class="sh-f"><div class="tot">New total<b id="edTot">${rp(edTotal())}</b></div><button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="saveEdit()">${BUSY ? 'Saving…' : 'Save changes'}</button></div>`;
@@ -1011,13 +1011,13 @@
     const sc = document.getElementById('sheet').scrollTop, admin = ME && ME.role === 'full', changedPay = EO.pay !== EO.orig;
     document.getElementById('sheet').innerHTML = sheetHead('Edit sale', esc(new Date(EO.x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + ' · ' + esc(EO.day) + ' · ' + esc(EO.x.kind) + ' ' + esc(EO.x.sale) + ' · was ' + rp(EO.old))
       + `<div class="sh-sec" style="border-top:0;margin-top:4px;padding-top:0">${EO.lines.map(l => l.cancelled ? `<div class="sub" style="text-decoration:line-through;margin-bottom:8px">${esc(l.name)}</div>`
-        : `<div style="margin-bottom:12px"><b>${esc(l.name)}</b><div style="display:flex;gap:8px">${l.don ? '' : `<label style="flex:1" class="ps-lbl">Qty<input class="ps-in" inputmode="numeric" value="${esc(l.qty)}" oninput="eoSet(${l.i},'qty',this.value)"></label>`}<label style="flex:2" class="ps-lbl">Paid (Rp)<input class="ps-in" inputmode="numeric" value="${esc(l.amount)}" oninput="eoSet(${l.i},'amount',this.value)"></label></div></div>`).join('')}</div>
+        : `<div style="margin-bottom:12px"><b>${esc(l.name)}</b><div style="display:flex;gap:8px">${l.don ? '' : `<label style="flex:1" class="ps-lbl">Qty<input class="ps-in" autocomplete="off" inputmode="numeric" value="${esc(l.qty)}" oninput="eoSet(${l.i},'qty',this.value)"></label>`}<label style="flex:2" class="ps-lbl">Paid (Rp)<input class="ps-in" autocomplete="off" inputmode="numeric" value="${esc(l.amount)}" oninput="eoSet(${l.i},'amount',this.value)"></label></div></div>`).join('')}</div>
       ${EO.x.sent ? '<div class="sh-sec"><div class="warnline">This sale is already in Dom\'s sheet. Saving changes its row there and the order on the Shop page too.</div></div>' : ''}
       <div class="sh-sec"><div class="ps-lbl" style="margin-top:0">How they paid</div>${EO.orig ? '' : `<div class="sub">Now: ${esc(EO.x.pay)}. Pick one only if it was entered wrong.</div>`}
         <div class="pays">${PAYS.filter(x => ['cash', 'qris', 'xendit', 'transfer'].includes(x[0]) && (payOn(x[0]) || x[0] === EO.orig)).map(([k, l]) => `<button target="_self" class="${EO.pay === k ? 'on' : ''}" onclick="EO.pay='${k}';EO.photo=false;drawEditOrder()">${l}</button>`).join('')}</div>
         ${PHOTO.includes(EO.pay) && changedPay ? `<label class="photo ${EO.photo ? 'ok' : ''}"><input type="checkbox" ${EO.photo ? 'checked' : ''} onchange="EO.photo=this.checked;this.parentNode.classList.toggle('ok',this.checked)"><span>I saw this payment go through and took a photo of it<small>Required when you change the payment to ${esc(PAY_LABEL[EO.pay])}.</small></span></label>` : ''}</div>
-      <div class="sh-sec">${admin ? `<div class="ps-lbl" style="margin-top:0">Sold by</div><input class="ps-in" value="${esc(EO.seller)}" oninput="EO.seller=this.value">` : ''}
-        <div class="ps-lbl" ${admin ? '' : 'style="margin-top:0"'}>Why are you editing this sale? (required)</div><input class="ps-in" placeholder="e.g. Price went up at pick-up" value="${esc(EO.why)}" oninput="EO.why=this.value">
+      <div class="sh-sec">${admin ? `<div class="ps-lbl" style="margin-top:0">Sold by</div><input class="ps-in" autocomplete="off" value="${esc(EO.seller)}" oninput="EO.seller=this.value">` : ''}
+        <div class="ps-lbl" ${admin ? '' : 'style="margin-top:0"'}>Why are you editing this sale? (required)</div><input class="ps-in" autocomplete="off" placeholder="e.g. Price went up at pick-up" value="${esc(EO.why)}" oninput="EO.why=this.value">
         <div class="sub" style="margin-top:6px">The Sales Tracker keeps a note of who edited it and what it was before. This changes the POS report only. The order in the Shop page stays as it is.</div></div>
       <div class="badline">${esc(EO.err)}</div>
       <div class="sh-f"><div class="tot">New total<b id="eoTot">${rp(eoTotal())}</b></div><button target="_self" class="btn-main" ${BUSY ? 'disabled' : ''} onclick="saveEditOrder()">${BUSY ? 'Saving…' : 'Save changes'}</button></div>`;
