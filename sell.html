@@ -182,6 +182,9 @@
   .dm-acts .btn-main { flex: 1 1 200px; }
   .oc { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
   .oc.cx { opacity: .6; } .oc.cx .it { text-decoration: line-through; }
+  .mvbar { position: sticky; bottom: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--accent, #e07a50); border-radius: 14px; padding: 10px 14px; margin: 10px 0; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+  .mvbar input[type=date] { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+  .mvck { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
   .oc .h { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
   .oc .h b { font-family: 'JetBrains Mono', monospace; }
   .oc .it { font-size: 13.5px; display: flex; justify-content: space-between; gap: 8px; }
@@ -776,7 +779,9 @@
       </div>
       ${pend ? `<div class="ps-h">On this phone, not sent yet<span class="line"></span></div><div class="ps-list">${pend}</div>` : ''}
       <div class="ps-h">Sales <b>${day.sales.length}</b><span class="line"></span></div>
+      ${day.sales.length ? '<div class="sub" style="margin:-4px 0 8px">Logged on the wrong day? Tick the sales and move them to the day they happened.</div>' : ''}
       <div class="ps-list">${day.sales.length ? day.sales.map(x => saleHTML(x, admin, day.name)).join('') : '<div class="card">No sales.</div>'}</div>
+      ${MV.sel.size && MV.day === day.name ? `<div class="mvbar"><b>${MV.sel.size} ticked</b><span>Move to</span><input type="date" value="${esc(MV.to)}" max="${mvToday()}" onchange="MV.to=this.value"><button target="_self" class="primary" onclick="mvGo()">Move</button><button target="_self" onclick="MV.sel.clear();drawToday()">Clear</button></div>` : ''}
       ${donationsHTML(day)}
       <div class="ps-h">End-of-day check<span class="line"></span></div>
       <div class="card"><div class="sub">Count the cash box and check the QRIS / Xendit / bank apps, then type what you found. Differences show in red.</div>
@@ -818,7 +823,8 @@
   function saleHTML(x, admin, dayName) {
     const cx = x.status === 'Cancelled', mine = ME && x.by.split(' + ')[0] === ME.name;
     const kind = x.kind === 'Sale' ? '' : `<span class="pill">${esc(x.kind)} ${esc(x.sale)}</span>`;
-    return `<div class="oc ${cx ? 'cx' : ''}"><div class="h"><div><b>${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b> <span class="sub">${esc(x.by)}</span></div>
+    const canMove = (mine || admin) && !x.dom && !(x.kind !== 'Sale' && x.sent);
+    return `<div class="oc ${cx ? 'cx' : ''}"><div class="h"><div>${canMove ? `<label class="mvck" title="Tick to move to another day"><input type="checkbox" ${MV.sel.has(x.sale) ? 'checked' : ''} onchange="mvTick('${esc(dayName)}','${esc(x.sale)}',this.checked)"></label> ` : ''}<b>${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b> <span class="sub">${esc(x.by)}</span></div>
         <span class="pill ${x.pay === 'NOT YET PAID' ? 'bad' : x.pay === 'FOC' ? 'warn' : 'ok'}">${esc(x.pay)}</span></div>
       ${x.items.map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)}${i.brand === 'SOAP' ? ' <span class="pill soap">SOAP</span>' : ''}${i.discount && x.pay !== 'FOC' ? ` <span class="sub">(−${rp(i.discount)} ${esc(i.reason)})</span>` : ''}</span><span>${rp(i.amount)}</span></div>`).join('')}
       <div class="ft"><b>${rp(x.total)}</b>${kind}${x.kind !== 'Sale' && x.sent && !cx ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}${cx ? '<span class="pill bad">Cancelled</span>' : ''}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ''}${x.pay === 'FOC' && x.items[0] ? `<span class="sub">${esc(x.items[0].reason)}</span>` : ''}</div>
@@ -1038,6 +1044,20 @@
       drawToday();
       toast(DAY.revisit && DAY.revisit.state === 'revisit' ? 'Sale updated. The check no longer adds up: it\'s in To confirm' : 'Sale updated');
     }).catch(e => { BUSY = false; err(e.message); });
+  }
+  /* move ticked sales to the day they really happened */
+  const MV = { sel: new Set(), day: '', to: '' };
+  function mvToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function mvTick(day, sale, on) { if (MV.day !== day) { MV.sel.clear(); MV.day = day; } if (on) MV.sel.add(sale); else MV.sel.delete(sale); drawToday(); }
+  function mvGo() {
+    if (PRACTICE) return alert('Moving sales to another day doesn\'t work in practice mode.');
+    if (!MV.to) return alert('Pick the day the sales happened.');
+    const label = new Date(MV.to + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    if (!confirm(`Move ${MV.sel.size} ${MV.sel.size === 1 ? 'sale' : 'sales'} from ${MV.day} to ${label}?`)) return;
+    call({ action: 'posMove', day: MV.day, sales: [...MV.sel], to: MV.to }).then(r => {
+      if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (r.revisitDays) { RV = r.revisitDays; drawTabs(); }
+      MV.sel.clear(); drawToday(); toast(`Moved to ${r.to}`); loadDay(DAYSEL);
+    }).catch(e => alert(e.message));
   }
   function voidSale(day, sale, undo) {
     if (!undo && !confirm(TAB === 'unpaid' ? 'Cancel this unpaid sale? It comes off the "Not paid" list and its stock comes back. You can bring it back from the Sales & check tab.' : 'Cancel this sale? Use this for mistakes. Its stock comes back.')) return;
