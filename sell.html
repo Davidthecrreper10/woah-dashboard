@@ -184,6 +184,13 @@
   .oc.cx { opacity: .6; } .oc.cx .it { text-decoration: line-through; }
   .mvbar { position: sticky; bottom: 10px; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--card); border: 1px solid var(--accent, #e07a50); border-radius: 14px; padding: 10px 14px; margin: 10px 0; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
   .mvbar input[type=date] { padding: 7px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+  html:not([data-motion="off"]) .mvbar.in { animation: mvIn .25s ease-out; }
+  @keyframes mvIn { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .mvbar.done { border-color: #2ea05a; color: #2ea05a; font-weight: 600; }
+  .mvbar .mverr { flex-basis: 100%; color: #d64541; font-size: 13px; }
+  .oc.mvsel { outline: 2px solid var(--accent, #e07a50); outline-offset: -1px; }
+  html:not([data-motion="off"]) .oc.mvgo { animation: mvOut .45s ease-in forwards; }
+  @keyframes mvOut { to { transform: translateX(40px); opacity: 0; } }
   .mvck { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
   .oc .h { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
   .oc .h b { font-family: 'JetBrains Mono', monospace; }
@@ -761,11 +768,20 @@
   function loadDay(name) {
     return call({ action: 'posDay', day: name || '' }).then(d => { DAY = d.day; DAYS = d.days; DAYSEL = d.day ? d.day.name : (name || d.today); D.today = d.today; if (d.revisitDays) { RV = d.revisitDays; drawTabs(); } if (TAB === 'today') drawToday(); }).catch(e => fail(e));
   }
+  /* newest day first; tab names have no year, so a month after this one is last year */
+  const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+  function dayKey(n) {
+    const m = String(n).toLowerCase().match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)/); if (!m) return -1;
+    const mo = MONTHS.indexOf(m[2]); if (mo < 0) return -1;
+    const now = new Date(), y = now.getFullYear() - (mo > now.getMonth() ? 1 : 0);
+    return new Date(y, mo, Number(m[1])).getTime() + (/\(POS\)/.test(n) ? 1 : 0);
+  }
+  function sortDays(list) { return [...new Set(list)].sort((a, b) => dayKey(b) - dayKey(a)); }
   function drawToday() {
     const day = DAY, admin = ME && ME.role === 'full';
     const pend = QUEUE.map(q => `<div class="oc"><div class="h"><div><b>Not sent yet</b> <span class="sub">${when(q.sale.at)}</span></div><span class="pill warn">${esc(PAY_LABEL[q.sale.pay])}</span></div>
       ${q.shown.items.map(i => `<div class="it"><span>${i.qty} × ${esc(i.name)} <span class="sub">${esc(i.opt)}</span></span><span>${rp(i.net)}</span></div>`).join('')}<div class="ft"><b>${rp(q.shown.total)}</b><span class="sub">${esc(q.shown.by)}</span>${q.err ? `<span class="pill bad">${esc(q.err)}</span>` : ''}</div></div>`).join('');
-    const days = DAYS.length ? `<select class="ps-in" style="width:auto" onchange="DAYSEL=this.value;loadDay(this.value)">${(DAYS.includes(D.today) ? DAYS : [D.today].concat(DAYS)).map(n => `<option ${n === (day ? day.name : D.today) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : '';
+    const days = DAYS.length ? `<select class="ps-in" style="width:auto" onchange="DAYSEL=this.value;loadDay(this.value)">${sortDays(DAYS.includes(D.today) ? DAYS : [D.today].concat(DAYS)).map(n => `<option ${n === (day ? day.name : D.today) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : '';
     if (!day) { document.getElementById('view').innerHTML = `<div class="ps-tool">${days}</div>${pend ? `<div class="ps-list" style="margin-bottom:12px">${pend}</div>` : ''}<div class="card">No sales yet ${DAYSEL && DAYSEL !== D.today ? 'that day' : 'today'}. The day's tab in the Sales Tracker is made with the first sale.</div>`; return; }
     const s = day.sum;
     document.getElementById('view').innerHTML = `
@@ -781,7 +797,7 @@
       <div class="ps-h">Sales <b>${day.sales.length}</b><span class="line"></span></div>
       ${day.sales.length ? '<div class="sub" style="margin:-4px 0 8px">Logged on the wrong day? Tick the sales and move them to the day they happened.</div>' : ''}
       <div class="ps-list">${day.sales.length ? day.sales.map(x => saleHTML(x, admin, day.name)).join('') : '<div class="card">No sales.</div>'}</div>
-      ${MV.sel.size && MV.day === day.name ? `<div class="mvbar"><b>${MV.sel.size} ticked</b><span>Move to</span><input type="date" value="${esc(MV.to)}" max="${mvToday()}" onchange="MV.to=this.value"><button target="_self" class="primary" onclick="mvGo()">Move</button><button target="_self" onclick="MV.sel.clear();drawToday()">Clear</button></div>` : ''}
+      ${MV.done ? `<div class="mvbar done in">✓ ${esc(MV.done)}</div>` : MV.sel.size && MV.day === day.name ? `<div class="mvbar ${MV.anim ? 'in' : ''}" id="mvbar"><b>${MV.sel.size} ticked</b><span>Move to</span><input type="date" value="${esc(MV.to)}" max="${mvToday()}" onchange="MV.to=this.value;MV.err=''"><button target="_self" class="primary" id="mvBtn" onclick="mvGo()">Move</button><button target="_self" onclick="MV.sel.clear();MV.err='';drawToday()">Clear</button>${MV.err ? `<div class="mverr">${esc(MV.err)}</div>` : ''}</div>` : ''}
       ${donationsHTML(day)}
       <div class="ps-h">End-of-day check<span class="line"></span></div>
       <div class="card"><div class="sub">Count the cash box and check the QRIS / Xendit / bank apps, then type what you found. Differences show in red.</div>
@@ -824,7 +840,7 @@
     const cx = x.status === 'Cancelled', mine = ME && x.by.split(' + ')[0] === ME.name;
     const kind = x.kind === 'Sale' ? '' : `<span class="pill">${esc(x.kind)} ${esc(x.sale)}</span>`;
     const canMove = (mine || admin) && !x.dom && !(x.kind !== 'Sale' && x.sent);
-    return `<div class="oc ${cx ? 'cx' : ''}"><div class="h"><div>${canMove ? `<label class="mvck" title="Tick to move to another day"><input type="checkbox" ${MV.sel.has(x.sale) ? 'checked' : ''} onchange="mvTick('${esc(dayName)}','${esc(x.sale)}',this.checked)"></label> ` : ''}<b>${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b> <span class="sub">${esc(x.by)}</span></div>
+    return `<div class="oc ${cx ? 'cx' : ''} ${MV.sel.has(x.sale) ? 'mvsel' : ''}" data-sale="${esc(x.sale)}"><div class="h"><div>${canMove ? `<label class="mvck" title="Tick to move to another day"><input type="checkbox" ${MV.sel.has(x.sale) ? 'checked' : ''} onchange="mvTick('${esc(dayName)}','${esc(x.sale)}',this.checked)"></label> ` : ''}<b>${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b> <span class="sub">${esc(x.by)}</span></div>
         <span class="pill ${x.pay === 'NOT YET PAID' ? 'bad' : x.pay === 'FOC' ? 'warn' : 'ok'}">${esc(x.pay)}</span></div>
       ${x.items.map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)}${i.brand === 'SOAP' ? ' <span class="pill soap">SOAP</span>' : ''}${i.discount && x.pay !== 'FOC' ? ` <span class="sub">(−${rp(i.discount)} ${esc(i.reason)})</span>` : ''}</span><span>${rp(i.amount)}</span></div>`).join('')}
       <div class="ft"><b>${rp(x.total)}</b>${kind}${x.kind !== 'Sale' && x.sent && !cx ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}${cx ? '<span class="pill bad">Cancelled</span>' : ''}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ''}${x.pay === 'FOC' && x.items[0] ? `<span class="sub">${esc(x.items[0].reason)}</span>` : ''}</div>
@@ -1046,18 +1062,27 @@
     }).catch(e => { BUSY = false; err(e.message); });
   }
   /* move ticked sales to the day they really happened */
-  const MV = { sel: new Set(), day: '', to: '' };
+  const MV = { sel: new Set(), day: '', to: '', err: '', done: '', anim: false };
   function mvToday() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-  function mvTick(day, sale, on) { if (MV.day !== day) { MV.sel.clear(); MV.day = day; } if (on) MV.sel.add(sale); else MV.sel.delete(sale); drawToday(); }
+  function mvTick(day, sale, on) { if (MV.day !== day) { MV.sel.clear(); MV.day = day; } MV.anim = !MV.sel.size && on; MV.done = ''; MV.err = ''; if (on) MV.sel.add(sale); else MV.sel.delete(sale); drawToday(); MV.anim = false; }
+  function mvFail(msg) { MV.err = msg; drawToday(); const b = document.getElementById('mvbar'); if (b) { b.classList.remove('w-shake'); void b.offsetWidth; b.classList.add('w-shake'); setTimeout(() => b.classList.remove('w-shake'), 700); } }
   function mvGo() {
-    if (PRACTICE) return alert('Moving sales to another day doesn\'t work in practice mode.');
-    if (!MV.to) return alert('Pick the day the sales happened.');
+    if (PRACTICE) return mvFail('Moving sales to another day doesn\'t work in practice mode.');
+    if (!MV.to) return mvFail('Pick the day the sales happened first.');
     const label = new Date(MV.to + 'T12:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
     if (!confirm(`Move ${MV.sel.size} ${MV.sel.size === 1 ? 'sale' : 'sales'} from ${MV.day} to ${label}?`)) return;
+    const btn = document.getElementById('mvBtn'); if (btn) { btn.textContent = 'Moving…'; btn.classList.add('w-busy'); }
+    MV.sel.forEach(id => { const c = document.querySelector(`.oc[data-sale="${CSS.escape(id)}"]`); if (c) c.classList.add('w-busy'); });
+    const n = MV.sel.size;
     call({ action: 'posMove', day: MV.day, sales: [...MV.sel], to: MV.to }).then(r => {
-      if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (r.revisitDays) { RV = r.revisitDays; drawTabs(); }
-      MV.sel.clear(); drawToday(); toast(`Moved to ${r.to}`); loadDay(DAYSEL);
-    }).catch(e => alert(e.message));
+      MV.sel.forEach(id => { const c = document.querySelector(`.oc[data-sale="${CSS.escape(id)}"]`); if (c) { c.classList.remove('w-busy'); c.classList.add('mvgo'); } });
+      setTimeout(() => {
+        if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (r.revisitDays) { RV = r.revisitDays; drawTabs(); }
+        MV.sel.clear(); MV.done = `Moved ${n} ${n === 1 ? 'sale' : 'sales'} to ${r.to}`; drawToday(); toast(MV.done);
+        clearTimeout(mvGo.t); mvGo.t = setTimeout(() => { MV.done = ''; if (TAB === 'today') drawToday(); }, 5000);
+        loadDay(DAYSEL);
+      }, 450);
+    }).catch(e => { document.querySelectorAll('.oc.w-busy').forEach(c => c.classList.remove('w-busy')); mvFail(e.message); });
   }
   function voidSale(day, sale, undo) {
     if (!undo && !confirm(TAB === 'unpaid' ? 'Cancel this unpaid sale? It comes off the "Not paid" list and its stock comes back. You can bring it back from the Sales & check tab.' : 'Cancel this sale? Use this for mistakes. Its stock comes back.')) return;
