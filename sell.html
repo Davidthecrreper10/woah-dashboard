@@ -885,7 +885,7 @@
   function saleHTML(x, admin, dayName) {
     const cx = x.status === 'Cancelled', mine = ME && x.by.split(' + ')[0] === ME.name;
     const kind = x.kind === 'Sale' ? '' : `<span class="pill">${esc(x.kind)} ${esc(x.sale)}</span>`;
-    const canMove = (mine || admin) && !x.dom && !(x.kind !== 'Sale' && x.sent);
+    const canMove = (mine || admin) && (x.kind === 'Sale' ? !x.dom : !x.sent);
     return `<div class="oc ${cx ? 'cx' : ''} ${MV.sel.has(x.sale) ? 'mvsel' : ''}" data-sale="${esc(x.sale)}"><div class="h"><div>${canMove ? `<label class="mvck" title="Tick to move to another day"><input type="checkbox" ${MV.sel.has(x.sale) ? 'checked' : ''} onchange="mvTick('${esc(dayName)}','${esc(x.sale)}',this.checked)"></label> ` : ''}<b>${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b> <span class="sub">${esc(x.by)}</span></div>
         <span class="pill ${x.pay === 'NOT YET PAID' ? 'bad' : x.pay === 'FOC' ? 'warn' : 'ok'}">${esc(x.pay)}</span></div>
       ${x.items.map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)}${i.brand === 'SOAP' ? ' <span class="pill soap">SOAP</span>' : ''}${i.discount && x.pay !== 'FOC' ? ` <span class="sub">(−${rp(i.discount)} ${esc(i.reason)})</span>` : ''}</span><span>${rp(i.amount)}</span></div>`).join('')}
