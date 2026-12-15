@@ -1,4 +1,4 @@
-const CACHE = 'woah-app-v35';
+const CACHE = 'woah-app-v36';
 const SHELL = [
   './', 'index.html', 'home.html', 'handlers.html', 'email.html', 'partners.html', 'profile.html', 'pipeline.html', 'shop.html',
   'sell.html', 'stock.html', 'gaps.html', 'control.html', 'install.html',

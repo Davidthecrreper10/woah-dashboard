@@ -168,6 +168,28 @@
   .photo small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); margin-top: 2px; }
   .tick { display: flex; gap: 10px; align-items: center; margin-top: 12px; font-size: 15px; font-weight: 600; }
   .tick input { width: 22px; height: 22px; }
+  .okov { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(10,16,20,.55); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  .okov.on { opacity: 1; pointer-events: auto; }
+  .okbox { background: var(--card); color: var(--ink); border-radius: 22px; padding: 26px 26px 20px; width: min(360px, 90vw); text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.35); transform: scale(.9); transition: transform .25s cubic-bezier(.2,1.4,.4,1); }
+  .okov.on .okbox { transform: none; }
+  .okck { width: 92px; height: 92px; display: block; margin: 0 auto 10px; }
+  .okck circle { fill: #2ea05a; transform-origin: 50% 50%; transform: scale(0); }
+  .okck path { fill: none; stroke: #fff; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 60; stroke-dashoffset: 60; }
+  .okov.on .okck circle { animation: okPop .35s cubic-bezier(.2,1.5,.4,1) forwards; }
+  .okov.on .okck path { animation: okDraw .35s .25s ease-out forwards; }
+  html[data-motion="off"] .okck circle { transform: none; animation: none !important; }
+  html[data-motion="off"] .okck path { stroke-dashoffset: 0; animation: none !important; }
+  @keyframes okPop { to { transform: scale(1); } }
+  @keyframes okDraw { to { stroke-dashoffset: 0; } }
+  .okbox h3 { margin: 0 0 2px; font-size: 22px; }
+  .okbox .oktot { font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 700; margin: 6px 0 2px; }
+  .okbox .okmeta { font-size: 14px; opacity: .75; }
+  .okbox .okitems { text-align: left; margin: 12px 0; font-size: 14px; max-height: 30vh; overflow: auto; }
+  .okbox .okitems div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .okbox .okst { font-size: 13px; margin: 6px 0 12px; }
+  .okbox .okst.ok { color: #2ea05a; font-weight: 600; }
+  .okbox button { width: 100%; }
+  .done-ck { width: 64px; height: 64px; margin: 4px auto 0; }
   .done-no { font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 700; text-align: center; margin: 10px 0; }
   /* lists */
   .ps-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
@@ -239,6 +261,7 @@
 </div>
 <div class="ps-ov" id="ov" onclick="if(event.target===this)closeSheet()"><div class="ps-sh" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<div class="okov" id="okov" onclick="okClose()"><div class="okbox" onclick="event.stopPropagation()" id="okbox"></div></div>
 <script src="common.js?v=17"></script>
 <script src="extras.js?v=3"></script>
 <script src="phone.js?v=7"></script>
@@ -589,19 +612,38 @@
     if (!hasPre) {
       QUEUE.push({ sale, shown, err: '' }); ls.set('woahPosQueue', QUEUE);
       CART = []; PAY = null; closeSheet(); cartChanged(); drawQueue();
-      toast('Sale saved · ' + rp(shown.total)); sync(); return;
+      okShow(sale, shown); sync(); return;
     }
     PAY.sid = sale.id; BUSY = true; drawCart();
     call({ action: 'posSale', sale }).then(r => {
       BUSY = false; if (r.day) DAY = r.day;
       CART = []; PAY = null; cartChanged(); SHEET = 'done';
       refreshStock();
-      document.getElementById('sheet').innerHTML = sheetHead('Sale saved', 'Tell ' + esc(r.buyer || 'the buyer') + ' their order number:') + `<div class="done-no">${esc(r.order || '')}</div>
+      document.getElementById('sheet').innerHTML = sheetHead('Sale saved', 'Tell ' + esc(r.buyer || 'the buyer') + ' their order number:') + `<div class="okov on" style="position:static;background:none;backdrop-filter:none;display:block"><svg class="okck done-ck" viewBox="0 0 92 92"><circle cx="46" cy="46" r="44"/><path d="M27 47 l13 13 l25 -27"/></svg></div><div class="done-no">${esc(r.order || '')}</div>
         ${shown.items.map(i => `<div class="cl"><div class="ln">${i.qty} × ${esc(i.name)} <span class="o">${esc(i.opt)}</span></div><div class="pr">${rp(i.net)}</div></div>`).join('')}
         <div class="ps-note">${r.paidNow ? 'Paid in this sale.' : 'Not paid yet: they pay when they collect.'} ${r.hold && !r.preOnly ? 'Put aside for them, collect' : r.hold ? 'Collect' : 'Pre-order collect'} at ${esc(r.collect || '')}. ${PRACTICE ? 'Practice: you can find it in the Collect tab.' : 'It\'s in Shop → Orders now.'}</div>
         <div class="sh-f"><div class="tot">Total<b>${rp(shown.total)}</b></div><button target="_self" class="btn-main" onclick="closeSheet()">Done</button></div>`;
     }).catch(e => { BUSY = false; PAY.err = e.message; drawCart(); });
   }
+
+  /* "sale confirmed" screen with a checkmark */
+  let OK_ID = '';
+  const OK_CK = '<svg class="okck" viewBox="0 0 92 92"><circle cx="46" cy="46" r="44"/><path d="M27 47 l13 13 l25 -27"/></svg>';
+  function okShow(sale, shown) {
+    OK_ID = sale.id;
+    const later = sale.pay === 'later';
+    document.getElementById('okbox').innerHTML = `${OK_CK}<h3>${later ? 'Sale saved' : 'Sale confirmed'}</h3>
+      <div class="oktot">${rp(shown.total)}</div>
+      <div class="okmeta">${esc(PAY_LABEL[sale.pay] || sale.pay)}${later ? ' · goes in Not paid' : ''}</div>
+      <div class="okitems">${shown.items.map(i => `<div><span>${i.qty} × ${esc(i.name)}${i.opt ? ` <span class="sub">${esc(i.opt)}</span>` : ''}</span><b>${rp(i.net)}</b></div>`).join('')}</div>
+      <div class="okst" id="okst">${PRACTICE ? 'Practice: not in the Sales Tracker' : navigator.onLine ? 'Sending to the Sales Tracker…' : 'Saved on this phone. It sends when there\'s internet.'}</div>
+      <button target="_self" class="btn-main" onclick="okClose()">Next sale</button>`;
+    const ov = document.getElementById('okov'); ov.classList.remove('on'); void ov.offsetWidth; ov.classList.add('on');
+    try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+    clearTimeout(okShow.t); okShow.t = setTimeout(okClose, 8000);
+  }
+  function okSent(id) { if (id !== OK_ID || PRACTICE) return; const el = document.getElementById('okst'); if (el) { el.textContent = '✓ In the Sales Tracker'; el.className = 'okst ok'; } }
+  function okClose() { clearTimeout(okShow.t); document.getElementById('okov').classList.remove('on'); OK_ID = ''; }
 
   /* sending sales (offline-safe) */
   let SYNCING = false;
@@ -623,7 +665,7 @@
     const q = QUEUE[0];
     if (PHOTO.includes(q.sale.pay) && q.sale.photo === undefined) q.sale.photo = true;
     call({ action: 'posSale', sale: q.sale }).then(r => {
-      const was = QUEUE.shift(); ls.set('woahPosQueue', QUEUE); if (was && was.sale.pay === 'later') loadUnpaid(); if (r.day) DAY = r.day; DAYSEL = DAY ? DAY.name : DAYSEL;
+      const was = QUEUE.shift(); ls.set('woahPosQueue', QUEUE); if (was) okSent(was.sale.id); if (was && was.sale.pay === 'later') loadUnpaid(); if (r.day) DAY = r.day; DAYSEL = DAY ? DAY.name : DAYSEL;
       SYNCING = false; drawQueue(); if (TAB === 'today') drawToday();
       if (QUEUE.length) sync(); else { if (manual) toast('All sales sent'); refreshStock(); }
     }).catch(e => {
