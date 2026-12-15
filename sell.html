@@ -265,7 +265,7 @@
 <script src="common.js?v=17"></script>
 <script src="extras.js?v=3"></script>
 <script src="phone.js?v=7"></script>
-<script src="practice.js?v=9"></script>
+<script src="practice.js?v=10"></script>
 <script src="receipts.js?v=1"></script>
 <script>
   /* state */
@@ -344,18 +344,22 @@
   /* picker */
   function pickSet(k, val) { PICK[k] = PICK[k] === val ? '' : val; drawPick(); }
   function pickQty(d) { PICK.qty = Math.max(1, Math.min(50, PICK.qty + d)); drawPick(); }
+  let CU_MISC = true;
+  function cuKind(m) { CU_MISC = m; document.querySelectorAll('#cuK button').forEach(b => b.classList.toggle('on', (b.dataset.m === '1') === m)); document.getElementById('cuH').textContent = m ? 'For one-offs like a plushie. It goes to Dom\'s sheet as "Miscellaneous", with the name in the note and the price you type.' : 'Something Dom should add as a real product. It\'s saved with this name, so tell Dom afterwards.'; }
   function openCustom() {
     SHEET = 'custom';
-    document.getElementById('sheet').innerHTML = sheetHead('Other item', 'Something that isn\'t in Dom\'s sheet. It\'s saved with this name, so tell Dom afterwards.')
-      + `<div class="ps-lbl">Name</div><input class="ps-in" autocomplete="off" id="cuN" placeholder="e.g. Old poster">
+    document.getElementById('sheet').innerHTML = sheetHead('Other item', 'Something that isn\'t a product in Dom\'s sheet.')
+      + `<div class="ps-lbl">What is it?</div><div class="chips" id="cuK"><button target="_self" data-m="1" class="chip ${CU_MISC ? 'on' : ''}" onclick="cuKind(true)">Miscellaneous (one-off)</button><button target="_self" data-m="0" class="chip ${CU_MISC ? '' : 'on'}" onclick="cuKind(false)">New product for Dom</button></div>
+      <div class="sub" id="cuH" style="margin:6px 0 10px"></div>
+      <div class="ps-lbl">Name</div><input class="ps-in" autocomplete="off" id="cuN" placeholder="e.g. Turtle plushie">
       <div class="ps-row2"><div><div class="ps-lbl">Price each (Rp)</div><input class="ps-in" autocomplete="off" id="cuP" inputmode="numeric" placeholder="50000"></div><div><div class="ps-lbl">How many</div><input class="ps-in" autocomplete="off" id="cuQ" inputmode="numeric" value="1"></div></div>
       <div class="badline" id="cuE"></div><div class="sh-f"><button target="_self" class="btn-main" onclick="addCustom()">Add to cart</button></div>`;
-    openSheet(); setTimeout(() => document.getElementById('cuN').focus(), 50);
+    cuKind(CU_MISC); openSheet(); setTimeout(() => document.getElementById('cuN').focus(), 50);
   }
   function addCustom() {
     const n = document.getElementById('cuN').value.trim(), p = Math.round(Number(String(document.getElementById('cuP').value).replace(/\D/g, ''))), q = Math.max(1, Math.floor(Number(document.getElementById('cuQ').value) || 1));
     if (!n || !(p >= 0) || document.getElementById('cuP').value === '') { document.getElementById('cuE').textContent = 'Type a name and a price.'; return; }
-    CART.push({ custom: n, price: p, qty: q }); closeSheet(); cartChanged();
+    CART.push(CU_MISC ? { custom: n, price: p, qty: q, misc: true } : { custom: n, price: p, qty: q }); closeSheet(); cartChanged();
   }
   function openSheet() { document.getElementById('ov').classList.add('on'); document.body.style.overflow = 'hidden'; }
   function closeSheet() { document.getElementById('ov').classList.remove('on'); document.body.style.overflow = ''; SHEET = ''; }
@@ -541,7 +545,7 @@
   function lineHTML(l, i, side) {
     const p = l.custom ? null : prod(l.key), name = l.custom ? l.custom : p ? p.name : '(gone from Dom\'s sheet)';
     const full = lineFull(l), net = lineNet(l), pre = !!l.pre;
-    return `<div class="cl">${p && photoFor(p, l.colour) ? `<div class="th"><img src="${esc(photoFor(p, l.colour))}" alt="" loading="lazy"></div>` : ''}<div class="ln"><b>${esc(name)}</b>${pre ? (l.hold ? ' <span class="pill">pick up later</span>' : ' <span class="pill warn">pre-order</span>') : ''}${l.custom ? ' <span class="pill">not in Dom\'s sheet</span>' : ''}<div class="o">${esc(optText(l))}${optText(l) ? ' · ' : ''}${rp(linePrice(l))} each</div>
+    return `<div class="cl">${p && photoFor(p, l.colour) ? `<div class="th"><img src="${esc(photoFor(p, l.colour))}" alt="" loading="lazy"></div>` : ''}<div class="ln"><b>${esc(name)}</b>${pre ? (l.hold ? ' <span class="pill">pick up later</span>' : ' <span class="pill warn">pre-order</span>') : ''}${l.custom ? (l.misc ? ' <span class="pill">misc</span>' : ' <span class="pill">not in Dom\'s sheet</span>') : ''}<div class="o">${esc(optText(l))}${optText(l) ? ' · ' : ''}${rp(linePrice(l))} each</div>
         <div class="ctl"><span class="qty sm"><button target="_self" onclick="lineQty(${i},-1)">−</button><span>${l.qty}</span><button target="_self" onclick="lineQty(${i},1)">+</button></span>
         ${pre ? '' : `<button target="_self" class="lnk" onclick="lineDisc(${i})">${l.discount ? 'Change discount' : 'Discount'}</button>`}<button target="_self" class="lnk" onclick="lineDel(${i})">Remove</button></div>
         ${l.dopen && !side && !pre ? `<div class="ps-lbl" style="margin-top:8px">Discount: how much LESS they pay (Rp off, not the new price)</div><div class="disc"><input class="ps-in" autocomplete="off" id="dd${i}" inputmode="numeric" placeholder="Rp off, e.g. 20000" value="${l.discount || ''}" oninput="discSet(${i},'discount',this.value)"><input class="ps-in" autocomplete="off" id="dr${i}" placeholder="Reason (e.g. small stain)" value="${esc(l.reason || '')}" oninput="discSet(${i},'reason',this.value)"></div>${l.discount ? `<div class="o">They pay ${rp(net)} instead of ${rp(full)}${net === 0 ? ': that makes it free' : ''}</div>` : ''}` : l.discount && !pre ? `<div class="o">−${rp(l.discount)}: ${esc(l.reason || 'no reason yet')}</div>` : ''}</div>
@@ -604,7 +608,7 @@
     if (hasPre && !navigator.onLine) return ckErr('Pre-orders and pick up later need internet (to get an order number). Try again when you\'re online, or take those items out.');
     const b = PAY.buyer;
     const sale = { id: PAY.sid || uid('S'), at: Date.now(), pay: PAY.method, photo: !!PAY.photo, helper: PAY.helper.trim(), note: PAY.note.trim(), owes: PAY.owes.trim(), reason: PAY.reason.trim(),
-      lines: CART.map(l => l.custom ? { custom: l.custom, price: l.price, qty: l.qty } : Object.assign({ key: l.key, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty }, l.pre ? (l.hold ? { pre: true, hold: true } : { pre: true }) : { discount: l.discount || 0, reason: l.reason || '' })) };
+      lines: CART.map(l => l.custom ? Object.assign({ custom: l.custom, price: l.price, qty: l.qty }, l.misc ? { misc: true } : {}, l.discount ? { discount: l.discount, reason: l.reason || '' } : {}) : Object.assign({ key: l.key, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty }, l.pre ? (l.hold ? { pre: true, hold: true } : { pre: true }) : { discount: l.discount || 0, reason: l.reason || '' })) };
     if (hasPre) { sale.buyer = { name: b.name.trim(), phone: b.phone.trim(), cemail: b.cemail.trim(), role: b.role }; sale.collect = PAY.collect; }
     if (donOf()) { sale.donation = donOf(); if (PAY.kept) sale.keptChange = true; }
     const shown = { total: grandTot(), items: CART.map(l => ({ name: (l.custom || (prod(l.key) || {}).name) + (l.hold ? ' (pick up later)' : l.pre ? ' (pre-order)' : ''), opt: optText(l), qty: l.qty, net: lineNet(l) })).concat(donOf() ? [{ name: 'Donation', opt: PAY.kept ? 'kept the change' : '', qty: 1, net: donOf() }] : []), by: (ME ? ME.name : '') + (sale.helper ? ' + ' + sale.helper : '') };
@@ -989,7 +993,7 @@
     const lines = live.filter(i => i.kind !== 'Donation').map(i => {
       const q = Number(i.qty) || 1, hit = varOf(i.item);
       if (hit) return { key: hit.p.key, colour: hit.v.colour || '', fit: hit.v.fit || '', size: hit.v.size || '', qty: q, paid: String(i.amount), reason: /^FOC: /.test(i.reason || '') ? '' : (i.reason || '') };
-      return { custom: i.product, price: Math.round(((Number(i.amount) || 0) + (Number(i.discount) || 0)) / q), qty: q, paid: String(i.amount), reason: /^FOC: /.test(i.reason || '') ? '' : (i.reason || '') };
+      return { custom: i.product, misc: i.item === 'Miscellaneous', price: Math.round(((Number(i.amount) || 0) + (Number(i.discount) || 0)) / q), qty: q, paid: String(i.amount), reason: /^FOC: /.test(i.reason || '') ? '' : (i.reason || '') };
     });
     const don = live.filter(i => i.kind === 'Donation').reduce((a, i) => a + (Number(i.amount) || 0), 0);
     const foc = (live.find(i => /^FOC: /.test(i.reason || '')) || {}).reason || '';
@@ -1047,7 +1051,7 @@
     if (ED.pay === 'later' && ED.lines.length && !ED.owes.trim()) return err('Type who still has to pay (name and phone).');
     if (ED.pay === 'foc' && !ED.foc.trim()) return err('Say why it\'s free (FOC).');
     const lines = ED.lines.map(l => { const full = edFull(l), disc = ED.pay === 'foc' ? 0 : full - edPaid(l), base = { qty: Number(l.qty) || 1, discount: disc, reason: disc ? String(l.reason || '').trim() : '' };
-      return l.custom != null ? Object.assign(base, { custom: String(l.custom).trim(), price: Number(l.price) || 0 }) : Object.assign(base, { key: l.key, colour: l.colour, fit: l.fit, size: l.size }); });
+      return l.custom != null ? Object.assign(base, { custom: String(l.custom).trim(), price: Number(l.price) || 0 }, l.misc ? { misc: true } : {}) : Object.assign(base, { key: l.key, colour: l.colour, fit: l.fit, size: l.size }); });
     const edit = { pay: ED.pay, lines, donation: don, photo: PHOTO.includes(ED.pay), note: ED.note, owes: ED.owes, reason: ED.foc, seller: ED.seller.trim() };
     BUSY = true; ED.err = ''; drawEdit();
     call({ action: 'posEdit', day: ED.day, sale: ED.sale, why: ED.why.trim(), edit }).then(r => {

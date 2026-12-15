@@ -17,7 +17,7 @@ const SIM = (() => {
   function today() { return (typeof D !== 'undefined' && D && D.today) || 'Today'; }
 
   function line(l) {
-    if (l.custom) { const n = String(l.custom).trim(); if (!n) throw err('Type a name for the extra item.'); return { product: n, colour: '', fit: '', size: '', item: '', key: '', price: Math.max(0, Math.round(Number(l.price) || 0)) }; }
+    if (l.custom) { const n = String(l.custom).trim(); if (!n) throw err('Type a name for the extra item.'); return { product: n, colour: '', fit: '', size: '', item: l.misc ? 'Miscellaneous' : '', key: '', price: Math.max(0, Math.round(Number(l.price) || 0)) }; }
     const p = D.products.find(x => x.key === l.key); if (!p) throw err('One item isn\'t in Dom\'s sheet any more. Refresh the page and add it again.');
     const v = p.variants.find(x => (x.colour || '') === (l.colour || '') && (x.fit || '') === (l.fit || '') && (x.size || '') === (l.size || ''));
     if (!v) throw err(p.name + ': that size/colour isn\'t in Dom\'s sheet any more. Refresh the page.');
