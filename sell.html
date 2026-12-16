@@ -484,7 +484,7 @@
     const v = document.getElementById('view'), had = document.activeElement && document.activeElement.id === 'sq';
     v.innerHTML = `<div class="ps-tool"><input class="ps-in search" id="sq" type="search" placeholder="Search items" value="${esc(SQ)}" oninput="SQ=this.value;drawShop()">
         <div class="bseg">${[['all', 'All'], ['woah', 'WOAH'], ['soap', 'SOAP']].map(([k, l]) => `<button target="_self" class="${BR === k ? 'on' : ''}" onclick="setBrand('${k}')">${l}</button>`).join('')}</div>
-        <button target="_self" onclick="openCustom()">+ Other item</button></div>
+        <button target="_self" onclick="openCustom()">+ Other item</button><button target="_self" onclick="openExchange()">⇄ Exchange cash</button></div>
       ${body}
       <div class="ps-bar"><div class="sum">${n ? `${n} item${n > 1 ? 's' : ''}<b>${rp(totalOf(CART))}</b>` : '<span class="sub">Cart is empty</span>'}</div>
         <button target="_self" class="btn-main" ${n ? '' : 'disabled'} onclick="openCart()">Checkout ›</button></div>`;
@@ -633,10 +633,10 @@
   /* "sale confirmed" screen with a checkmark */
   let OK_ID = '';
   const OK_CK = '<svg class="okck" viewBox="0 0 92 92"><circle cx="46" cy="46" r="44"/><path d="M27 47 l13 13 l25 -27"/></svg>';
-  function okShow(sale, shown) {
+  function okShow(sale, shown, title) {
     OK_ID = sale.id;
     const later = sale.pay === 'later';
-    document.getElementById('okbox').innerHTML = `${OK_CK}<h3>${later ? 'Sale saved' : 'Sale confirmed'}</h3>
+    document.getElementById('okbox').innerHTML = `${OK_CK}<h3>${title || (later ? 'Sale saved' : 'Sale confirmed')}</h3>
       <div class="oktot">${rp(shown.total)}</div>
       <div class="okmeta">${esc(PAY_LABEL[sale.pay] || sale.pay)}${later ? ' · goes in Not paid' : ''}</div>
       <div class="okitems">${shown.items.map(i => `<div><span>${i.qty} × ${esc(i.name)}${i.opt ? ` <span class="sub">${esc(i.opt)}</span>` : ''}</span><b>${rp(i.net)}</b></div>`).join('')}</div>
@@ -648,6 +648,82 @@
   }
   function okSent(id) { if (id !== OK_ID || PRACTICE) return; const el = document.getElementById('okst'); if (el) { el.textContent = '✓ In the Sales Tracker'; el.className = 'okst ok'; } }
   function okClose() { clearTimeout(okShow.t); document.getElementById('okov').classList.remove('on'); OK_ID = ''; }
+
+  /* refunds: money back for items of a paid sale; stock comes back */
+  let RF = null;
+  function refLeft(x) { const d = x.refunded || {}; return x.items.filter(i => !i.cancelled && i.kind === 'Sale' && i.qty > 0).map(i => Object.assign({}, i, { left: i.qty - (d[i.product] || 0), unit: i.qty ? i.amount / i.qty : 0 })); }
+  function openRefund(day, saleId) {
+    const has = d => d && (d.sales || []).some(s => s.sale === saleId);
+    const src = (has(DAY) && DAY) || ALLDAYS.find(has); if (!src) return;
+    const x = src.sales.find(s => s.sale === saleId);
+    RF = { day, x, items: refLeft(x).filter(i => i.left > 0).map(i => Object.assign(i, { q: 0 })), via: PAY_KEY[x.pay] || 'cash', reason: '', photo: false, err: '', busy: false };
+    if (RF.items.length === 1 && RF.items[0].left === 1) RF.items[0].q = 1;
+    SHEET = 'refund'; drawRefund(); openSheet();
+  }
+  function rfTot() { return Math.round(RF.items.reduce((a, i) => a + i.unit * i.q, 0)); }
+  function rfQ(k, d) { const i = RF.items[k]; i.q = Math.max(0, Math.min(i.left, i.q + d)); RF.err = ''; drawRefund(); }
+  function drawRefund() {
+    const t = rfTot();
+    document.getElementById('sheet').innerHTML = sheetHead('Refund', 'Money back for items from this sale. The items go back into stock. It\'s saved as a new line today.')
+      + `<div class="sh-sec"><div class="lbl">Which items?</div>${RF.items.map((i, k) => `<div class="cl"><div class="ln"><b>${esc(i.product)}</b><div class="sub">${rp(Math.round(i.unit))} each · ${i.left} can be refunded</div>
+          <div class="ctl"><span class="qty sm"><button target="_self" onclick="rfQ(${k},-1)">−</button><span>${i.q}</span><button target="_self" onclick="rfQ(${k},1)">+</button></span></div></div><div class="pr">${i.q ? rp(Math.round(i.unit * i.q)) : ''}</div></div>`).join('')}</div>
+      <div class="sh-sec"><div class="lbl">How does the money go back?</div>
+        <div class="chips">${[['cash', 'Cash'], ['qris', 'QRIS'], ['transfer', 'Transfer'], ['xendit', 'Card (Xendit)']].map(([k, n]) => `<button target="_self" class="chip ${RF.via === k ? 'on' : ''}" onclick="RF.via='${k}';RF.err='';drawRefund()">${n}</button>`).join('')}</div>
+        ${RF.via !== 'cash' ? `<label class="tick" style="margin-top:10px"><input type="checkbox" ${RF.photo ? 'checked' : ''} onchange="RF.photo=this.checked;RF.err='';document.getElementById('rfErr').textContent=''"> I took a photo of the refund being sent</label>` : ''}</div>
+      <div class="sh-sec"><div class="lbl">Why?</div><input class="ps-in" autocomplete="off" placeholder="e.g. Wrong size, swapped for another" value="${esc(RF.reason)}" oninput="RF.reason=this.value"></div>
+      <div class="badline" id="rfErr">${esc(RF.err || '')}</div>
+      <div class="sh-f"><div class="tot">Give back<b>${rp(t)}</b></div><button target="_self" class="btn-main" ${RF.busy ? 'disabled' : ''} onclick="rfGo()">${RF.busy ? 'Saving…' : 'Refund ' + rp(t)}</button></div>`;
+  }
+  function rfGo() {
+    const t = rfTot();
+    if (!t) { RF.err = 'Pick at least one item to refund.'; return drawRefund(); }
+    if (!RF.reason.trim()) { RF.err = 'Say why you\'re refunding.'; return drawRefund(); }
+    if (RF.via !== 'cash' && !RF.photo) { RF.err = 'Take a photo of the refund being sent, then tick the box.'; return drawRefund(); }
+    if (PRACTICE) { RF.err = 'Refunds don\'t work in practice mode.'; return drawRefund(); }
+    RF.busy = true; drawRefund();
+    const id = uid('R'), via = RF.via, items = RF.items.filter(i => i.q > 0);
+    call({ action: 'posRefund', day: RF.day, sale: RF.x.sale, id, via, reason: RF.reason.trim(), photo: RF.photo, items: items.map(i => ({ row: i.row, qty: i.q })) }).then(r => {
+      if (r.day && (!DAY || DAY.name === r.day.name)) DAY = r.day;
+      closeSheet(); RF = null; if (TAB === 'today') loadDay(DAYSEL);
+      okShow({ id, pay: via }, { total: r.refunded || t, items: items.map(i => ({ qty: i.q, name: i.product, net: -Math.round(i.unit * i.q) })) }, 'Refund done');
+      okSent(id);
+    }).catch(e => { if (!RF) return; RF.busy = false; RF.err = e.message; drawRefund(); });
+  }
+
+  /* cash exchange: they pay by QRIS / transfer / card, we hand the same amount out in cash */
+  let EX = null;
+  function openExchange() {
+    SHEET = 'exchange'; EX = { amount: '', via: 'qris', photo: false, note: '', err: '', busy: false }; drawExchange(); openSheet();
+    setTimeout(() => { const i = document.getElementById('exA'); if (i) i.focus(); }, 50);
+  }
+  function drawExchange() {
+    const a = Number(String(EX.amount).replace(/[^\d]/g, '')) || 0;
+    document.getElementById('sheet').innerHTML = sheetHead('Exchange cash', 'They pay you by QRIS, transfer or card and take the same amount in cash from the box. It isn\'t a sale and never goes to Dom\'s sheet.')
+      + `<div class="sh-sec"><div class="lbl">How much cash do they take?</div>
+        <input class="ps-in" autocomplete="off" id="exA" inputmode="numeric" placeholder="e.g. 500000" value="${esc(EX.amount)}" oninput="EX.amount=this.value;EX.err='';exTotal()">
+        <div class="chips" style="margin-top:8px">${[100000, 200000, 300000, 500000, 1000000].map(v => `<button target="_self" class="chip ${a === v ? 'on' : ''}" onclick="EX.amount='${v}';EX.err='';drawExchange()">${rp(v)}</button>`).join('')}</div></div>
+      <div class="sh-sec"><div class="lbl">How did they pay you?</div>
+        <div class="chips">${[['qris', 'QRIS'], ['transfer', 'Transfer'], ['xendit', 'Card (Xendit)']].map(([k, n]) => `<button target="_self" class="chip ${EX.via === k ? 'on' : ''}" onclick="EX.via='${k}';EX.err='';drawExchange()">${n}</button>`).join('')}</div>
+        <label class="tick" style="margin-top:10px"><input type="checkbox" ${EX.photo ? 'checked' : ''} onchange="EX.photo=this.checked;EX.err='';document.getElementById('exErr').textContent=''"> I took a photo of their payment screen</label></div>
+      <div class="sh-sec"><div class="lbl">Note (optional)</div><input class="ps-in" autocomplete="off" placeholder="e.g. Parent at the stall" value="${esc(EX.note)}" oninput="EX.note=this.value"></div>
+      <div class="badline" id="exErr">${esc(EX.err || '')}</div>
+      <div class="sh-f"><div class="tot">Give them in cash<b id="exT">${rp(a)}</b></div><button target="_self" class="btn-main" id="exGo" onclick="exGo()" ${EX.busy ? 'disabled' : ''}>${EX.busy ? 'Saving…' : 'Done, cash given'}</button></div>`;
+  }
+  function exTotal() { const t = document.getElementById('exT'); if (t) t.textContent = rp(Number(String(EX.amount).replace(/[^\d]/g, '')) || 0); }
+  function exGo() {
+    const a = Number(String(EX.amount).replace(/[^\d]/g, '')) || 0;
+    if (!(a > 0)) { EX.err = 'Type how much cash they take.'; return drawExchange(); }
+    if (!EX.photo) { EX.err = 'Take a photo of their payment screen first, then tick the box.'; return drawExchange(); }
+    if (PRACTICE) { EX.err = 'Cash exchange doesn\'t work in practice mode.'; return drawExchange(); }
+    EX.busy = true; drawExchange();
+    const id = uid('X'), via = EX.via;
+    call({ action: 'posExchange', id, amount: a, via, photo: true, note: EX.note, helper: ls.get('woahPosHelper', ''), at: Date.now() }).then(r => {
+      if (r.day && (!DAY || DAY.name === r.day.name)) DAY = r.day;
+      closeSheet(); EX = null;
+      okShow({ id, pay: via }, { total: a, items: [{ qty: 1, name: 'Cash handed out', net: -a }, { qty: 1, name: 'Paid in by ' + (PAY_LABEL[via] || via), net: a }] }, 'Exchange done');
+      okSent(id);
+    }).catch(e => { if (!EX) return; EX.busy = false; EX.err = e.message; drawExchange(); });
+  }
 
   /* sending sales (offline-safe) */
   let SYNCING = false;
@@ -884,15 +960,18 @@
   }
   function saleHTML(x, admin, dayName) {
     const cx = x.status === 'Cancelled', mine = ME && x.by.split(' + ')[0] === ME.name;
-    const kind = x.kind === 'Sale' ? '' : `<span class="pill">${esc(x.kind)} ${esc(x.sale)}</span>`;
+    const ex = x.kind === 'Exchange', isRef = x.items.some(i => i.type === 'Refund');
+    const canRef = x.kind === 'Sale' && !isRef && !cx && (mine || admin) && x.pay !== 'NOT YET PAID' && x.pay !== 'FOC' && refLeft(x).some(i => i.left > 0);
+    const kind = isRef ? '<span class="pill warn">Refund</span>' : x.kind === 'Sale' ? '' : ex ? '<span class="pill">Cash exchange</span>' : `<span class="pill">${esc(x.kind)} ${esc(x.sale)}</span>`;
     const canMove = (mine || admin) && (x.kind === 'Sale' ? !x.dom : !x.sent);
     return `<div class="oc ${cx ? 'cx' : ''} ${MV.sel.has(x.sale) ? 'mvsel' : ''}" data-sale="${esc(x.sale)}"><div class="h"><div>${canMove ? `<label class="mvck" title="Tick to move to another day"><input type="checkbox" ${MV.sel.has(x.sale) ? 'checked' : ''} onchange="mvTick('${esc(dayName)}','${esc(x.sale)}',this.checked)"></label> ` : ''}<b>${new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</b> <span class="sub">${esc(x.by)}</span></div>
         <span class="pill ${x.pay === 'NOT YET PAID' ? 'bad' : x.pay === 'FOC' ? 'warn' : 'ok'}">${esc(x.pay)}</span></div>
       ${x.items.map(i => `<div class="it"><span>${i.qty} × ${esc(i.product)}${i.brand === 'SOAP' ? ' <span class="pill soap">SOAP</span>' : ''}${i.discount && x.pay !== 'FOC' ? ` <span class="sub">(−${rp(i.discount)} ${esc(i.reason)})</span>` : ''}</span><span>${rp(i.amount)}</span></div>`).join('')}
-      <div class="ft"><b>${rp(x.total)}</b>${kind}${x.kind !== 'Sale' && x.sent && !cx ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}${cx ? '<span class="pill bad">Cancelled</span>' : ''}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ''}${x.pay === 'FOC' && x.items[0] ? `<span class="sub">${esc(x.items[0].reason)}</span>` : ''}</div>
-      ${x.kind === 'Sale' ? `<div class="acts">${(mine || admin) && !cx && !x.dom ? `<button target="_self" onclick="openEdit('${esc(dayName)}','${esc(x.sale)}')">Edit</button>` : ''}${(mine || admin) ? `<button target="_self" onclick="voidSale('${esc(dayName)}','${esc(x.sale)}',${cx})">${cx ? 'Undo cancel' : 'Cancel sale'}</button>` : ''}
+      <div class="ft"><b>${ex ? rp(x.items.reduce((a, i) => a + Math.max(0, i.amount), 0)) + ' swapped' : rp(x.total)}</b>${kind}${x.kind !== 'Sale' && !ex && x.sent && !cx ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}${cx ? '<span class="pill bad">Cancelled</span>' : ''}${x.note ? `<span class="sub">${esc(x.note)}</span>` : ''}${x.pay === 'FOC' && x.items[0] ? `<span class="sub">${esc(x.items[0].reason)}</span>` : ''}</div>
+      ${ex && (mine || admin) ? `<div class="acts"><button target="_self" onclick="voidSale('${esc(dayName)}','${esc(x.sale)}',${cx})">${cx ? 'Undo cancel' : 'Cancel exchange'}</button></div>` : ''}
+      ${x.kind === 'Sale' ? `<div class="acts">${(mine || admin) && !cx && !x.dom && !isRef ? `<button target="_self" onclick="openEdit('${esc(dayName)}','${esc(x.sale)}')">Edit</button>` : ''}${canRef ? `<button target="_self" onclick="openRefund('${esc(dayName)}','${esc(x.sale)}')">Refund</button>` : ''}${(mine || admin) ? `<button target="_self" onclick="voidSale('${esc(dayName)}','${esc(x.sale)}',${cx})">${cx ? 'Undo cancel' : 'Cancel sale'}</button>` : ''}
         ${admin && !cx ? `<label class="pill ${x.dom ? 'ok' : ''}" style="cursor:pointer"><input type="checkbox" ${x.dom ? 'checked' : ''} onchange="domSale('${esc(dayName)}','${esc(x.sale)}',this.checked)"> In Dom's sheet</label>` : x.dom ? '<span class="pill ok">In Dom\'s sheet</span>' : ''}</div>` : ''}
-      ${x.kind !== 'Sale' && !cx && (admin || (mine && !x.sent)) ? `<div class="acts"><button target="_self" onclick="openEditOrder('${esc(dayName)}','${esc(x.sale)}')">Edit</button></div>` : ''}</div>`;
+      ${x.kind !== 'Sale' && !ex && !cx && (admin || (mine && !x.sent)) ? `<div class="acts"><button target="_self" onclick="openEditOrder('${esc(dayName)}','${esc(x.sale)}')">Edit</button></div>` : ''}</div>`;
   }
   /* send to Dom's sheet (admins) */
   let DOMPREV = null;
