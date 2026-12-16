@@ -907,7 +907,7 @@
     if (!day) { document.getElementById('view').innerHTML = `<div class="ps-tool">${days}</div>${pend ? `<div class="ps-list" style="margin-bottom:12px">${pend}</div>` : ''}<div class="card">No sales yet ${DAYSEL && DAYSEL !== D.today ? 'that day' : 'today'}. The day's tab in the Sales Tracker is made with the first sale.</div>`; return; }
     const s = day.sum;
     document.getElementById('view').innerHTML = `
-      <div class="ps-tool">${days}<input class="ps-in search" id="rq" type="search" placeholder="Find a receipt no." value="${esc(RQ)}" oninput="RQ=this.value;findReceipt()" style="max-width:240px"><span style="flex:1"></span>${day.url ? `<a class="pill" href="${esc(day.url)}">Open in the Sales Tracker ↗</a>` : '<span class="pill warn">Practice: not in the Sales Tracker</span>'}</div>
+      <div class="ps-tool">${days}<input class="ps-in search" id="rq" type="search" placeholder="Find a receipt no. or product" value="${esc(RQ)}" oninput="RQ=this.value;findReceipt()" style="max-width:240px"><span style="flex:1"></span>${day.url ? `<a class="pill" href="${esc(day.url)}">Open in the Sales Tracker ↗</a>` : '<span class="pill warn">Practice: not in the Sales Tracker</span>'}</div>
       <div id="rqOut">${receiptHTML()}</div>
       <div class="ps-h">${esc(day.name)}<span class="line"></span></div>
       ${revisitLine(day)}
@@ -1026,10 +1026,18 @@
     if (q.length < 3) return '';
     if (!ALLDAYS.length) return '<div class="card" style="margin-bottom:12px">Searching…</div>';
     const hits = [];
-    ALLDAYS.forEach(day => (day.sales || []).forEach(x => { if (String(x.sale).toLowerCase().includes(q) || (x.pre || []).some(o => String(o).toLowerCase().includes(q)) || String(x.note || '').toLowerCase().replace(/\s+/g, '').includes(q)) hits.push({ day, x }); }));
+    const words = RQ.trim().toLowerCase().split(/\s+/).filter(Boolean);   // product search: every word must be in an item name
+    let nProd = 0;
+    ALLDAYS.forEach(day => (day.sales || []).forEach(x => {
+      const byNo = String(x.sale).toLowerCase().includes(q) || (x.pre || []).some(o => String(o).toLowerCase().includes(q)) || String(x.note || '').toLowerCase().replace(/\s+/g, '').includes(q);
+      const byProd = !byNo && (x.items || []).some(i => { const n = String(i.product || '').toLowerCase(); return words.every(w => n.includes(w)); });
+      if (byNo || byProd) { hits.push({ day, x }); if (byProd) nProd++; }
+    }));
+    const shown = hits.slice(0, 60), qty = hits.reduce((a, { x }) => a + (x.status === 'Cancelled' ? 0 : (x.items || []).filter(i => !i.cancelled && words.every(w => String(i.product || '').toLowerCase().includes(w))).reduce((b, i) => b + (Number(i.qty) || 0), 0)), 0);
     const admin = ME && ME.role === 'full';
-    return `<div class="ps-h">Receipt search <b>${hits.length}</b><span class="line"></span></div>
-      <div class="ps-list" style="margin-bottom:16px">${hits.length ? hits.map(({ day, x }) => `<div><div class="sub" style="margin-bottom:4px">${esc(day.name)} · receipt <b>${esc(x.sale)}</b></div>${saleHTML(x, admin, day.name)}</div>`).join('') : '<div class="card">No receipt with that number.</div>'}</div>`;
+    return `<div class="ps-h">Search <b>${hits.length}</b><span class="line"></span></div>
+      ${nProd ? `<div class="sub" style="margin:-4px 0 8px">${qty} sold across ${hits.length} ${hits.length === 1 ? 'sale' : 'sales'}${hits.length > shown.length ? ' · showing the first ' + shown.length : ''}</div>` : ''}
+      <div class="ps-list" style="margin-bottom:16px">${hits.length ? shown.map(({ day, x }) => `<div><div class="sub" style="margin-bottom:4px">${esc(day.name)} · receipt <b>${esc(x.sale)}</b></div>${saleHTML(x, admin, day.name)}</div>`).join('') : '<div class="card">No receipt or product matches that.</div>'}</div>`;
   }
   function findReceipt() {
     const out = () => { const el = document.getElementById('rqOut'); if (el) el.innerHTML = receiptHTML(); };
