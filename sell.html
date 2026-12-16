@@ -265,7 +265,7 @@
 <script src="common.js?v=17"></script>
 <script src="extras.js?v=3"></script>
 <script src="phone.js?v=7"></script>
-<script src="practice.js?v=10"></script>
+<script src="practice.js?v=11"></script>
 <script src="receipts.js?v=1"></script>
 <script>
   /* state */
@@ -544,12 +544,12 @@
   }
   function lineHTML(l, i, side) {
     const p = l.custom ? null : prod(l.key), name = l.custom ? l.custom : p ? p.name : '(gone from Dom\'s sheet)';
-    const full = lineFull(l), net = lineNet(l), pre = !!l.pre;
+    const full = lineFull(l), net = lineNet(l), pre = !!l.pre, nodisc = pre && !l.hold;
     return `<div class="cl">${p && photoFor(p, l.colour) ? `<div class="th"><img src="${esc(photoFor(p, l.colour))}" alt="" loading="lazy"></div>` : ''}<div class="ln"><b>${esc(name)}</b>${pre ? (l.hold ? ' <span class="pill">pick up later</span>' : ' <span class="pill warn">pre-order</span>') : ''}${l.custom ? (l.misc ? ' <span class="pill">misc</span>' : ' <span class="pill">not in Dom\'s sheet</span>') : ''}<div class="o">${esc(optText(l))}${optText(l) ? ' · ' : ''}${rp(linePrice(l))} each</div>
         <div class="ctl"><span class="qty sm"><button target="_self" onclick="lineQty(${i},-1)">−</button><span>${l.qty}</span><button target="_self" onclick="lineQty(${i},1)">+</button></span>
-        ${pre ? '' : `<button target="_self" class="lnk" onclick="lineDisc(${i})">${l.discount ? 'Change discount' : 'Discount'}</button>`}<button target="_self" class="lnk" onclick="lineDel(${i})">Remove</button></div>
-        ${l.dopen && !side && !pre ? `<div class="ps-lbl" style="margin-top:8px">Discount: how much LESS they pay (Rp off, not the new price)</div><div class="disc"><input class="ps-in" autocomplete="off" id="dd${i}" inputmode="numeric" placeholder="Rp off, e.g. 20000" value="${l.discount || ''}" oninput="discSet(${i},'discount',this.value)"><input class="ps-in" autocomplete="off" id="dr${i}" placeholder="Reason (e.g. small stain)" value="${esc(l.reason || '')}" oninput="discSet(${i},'reason',this.value)"></div>${l.discount ? `<div class="o">They pay ${rp(net)} instead of ${rp(full)}${net === 0 ? ': that makes it free' : ''}</div>` : ''}` : l.discount && !pre ? `<div class="o">−${rp(l.discount)}: ${esc(l.reason || 'no reason yet')}</div>` : ''}</div>
-      <div class="pr">${l.discount && !pre ? `<s>${rp(full)}</s>` : ''}${rp(net)}</div></div>`;
+        ${nodisc ? '' : `<button target="_self" class="lnk" onclick="lineDisc(${i})">${l.discount ? 'Change discount' : 'Discount'}</button>`}<button target="_self" class="lnk" onclick="lineDel(${i})">Remove</button></div>
+        ${l.dopen && !side && !nodisc ? `<div class="ps-lbl" style="margin-top:8px">Discount: how much LESS they pay (Rp off, not the new price)</div><div class="disc"><input class="ps-in" autocomplete="off" id="dd${i}" inputmode="numeric" placeholder="Rp off, e.g. 20000" value="${l.discount || ''}" oninput="discSet(${i},'discount',this.value)"><input class="ps-in" autocomplete="off" id="dr${i}" placeholder="Reason (e.g. small stain)" value="${esc(l.reason || '')}" oninput="discSet(${i},'reason',this.value)"></div>${l.discount ? `<div class="o">They pay ${rp(net)} instead of ${rp(full)}${net === 0 ? ': that makes it free' : ''}</div>` : ''}` : l.discount && !pre ? `<div class="o">−${rp(l.discount)}: ${esc(l.reason || 'no reason yet')}</div>` : ''}</div>
+      <div class="pr">${l.discount && !nodisc ? `<s>${rp(full)}</s>` : ''}${rp(net)}</div></div>`;
   }
   function drawCart() {
     const tot = totalOf(CART);
@@ -597,8 +597,8 @@
     if (m === 'cash' && PAY.got && (Number(String(PAY.got).replace(/\D/g, '')) || 0) < grandTot()) return ckErr('The cash received is less than the total.');
     if (m === 'later' && hasNow && PAY.owes.trim().length < 2) return ckErr('Type who still has to pay.');
     if (m === 'foc' && PAY.reason.trim().length < 2) return ckErr('Say why it\'s free.');
-    if (m !== 'foc') { const bad = CART.find(l => !l.pre && l.discount > 0 && !(l.reason || '').trim()); if (bad) return ckErr('Give a reason for each discount.'); }
-    if (m !== 'foc') { const free = CART.find(l => !l.pre && l.discount > 0 && lineNet(l) === 0); if (free) return ckErr('The discount on ' + (free.custom || (prod(free.key) || {}).name || 'an item') + ' makes it free. The discount box is how much LESS they pay, not the price. If it really is free, pick FOC (free).'); }
+    if (m !== 'foc') { const bad = CART.find(l => (!l.pre || l.hold) && l.discount > 0 && !(l.reason || '').trim()); if (bad) return ckErr('Give a reason for each discount.'); }
+    if (m !== 'foc') { const free = CART.find(l => (!l.pre || l.hold) && l.discount > 0 && lineNet(l) === 0); if (free) return ckErr('The discount on ' + (free.custom || (prod(free.key) || {}).name || 'an item') + ' makes it free. The discount box is how much LESS they pay, not the price. If it really is free, pick FOC (free).'); }
     if (m !== 'foc' && m !== 'later' && totalOf(CART) === 0) return ckErr('The total is Rp 0. Check the discounts, or pick FOC (free) if it really is free.');
     return true;
   }
@@ -608,7 +608,7 @@
     if (hasPre && !navigator.onLine) return ckErr('Pre-orders and pick up later need internet (to get an order number). Try again when you\'re online, or take those items out.');
     const b = PAY.buyer;
     const sale = { id: PAY.sid || uid('S'), at: Date.now(), pay: PAY.method, photo: !!PAY.photo, helper: PAY.helper.trim(), note: PAY.note.trim(), owes: PAY.owes.trim(), reason: PAY.reason.trim(),
-      lines: CART.map(l => l.custom ? Object.assign({ custom: l.custom, price: l.price, qty: l.qty }, l.misc ? { misc: true } : {}, l.discount ? { discount: l.discount, reason: l.reason || '' } : {}) : Object.assign({ key: l.key, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty }, l.pre ? (l.hold ? { pre: true, hold: true } : { pre: true }) : { discount: l.discount || 0, reason: l.reason || '' })) };
+      lines: CART.map(l => l.custom ? Object.assign({ custom: l.custom, price: l.price, qty: l.qty }, l.misc ? { misc: true } : {}, l.discount ? { discount: l.discount, reason: l.reason || '' } : {}) : Object.assign({ key: l.key, colour: l.colour, fit: l.fit, size: l.size, qty: l.qty }, l.pre ? (l.hold ? { pre: true, hold: true, discount: l.discount || 0, reason: l.reason || '' } : { pre: true }) : { discount: l.discount || 0, reason: l.reason || '' })) };
     if (hasPre) { sale.buyer = { name: b.name.trim(), phone: b.phone.trim(), cemail: b.cemail.trim(), role: b.role }; sale.collect = PAY.collect; }
     if (donOf()) { sale.donation = donOf(); if (PAY.kept) sale.keptChange = true; }
     const shown = { total: grandTot(), items: CART.map(l => ({ name: (l.custom || (prod(l.key) || {}).name) + (l.hold ? ' (pick up later)' : l.pre ? ' (pre-order)' : ''), opt: optText(l), qty: l.qty, net: lineNet(l) })).concat(donOf() ? [{ name: 'Donation', opt: PAY.kept ? 'kept the change' : '', qty: 1, net: donOf() }] : []), by: (ME ? ME.name : '') + (sale.helper ? ' + ' + sale.helper : '') };
