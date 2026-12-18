@@ -1218,8 +1218,10 @@
     }).catch(e => { document.querySelectorAll('.oc.w-busy').forEach(c => c.classList.remove('w-busy')); mvFail(e.message); });
   }
   function voidSale(day, sale, undo) {
-    if (!undo && !confirm(TAB === 'unpaid' ? 'Cancel this unpaid sale? It comes off the "Not paid" list and its stock comes back. You can bring it back from the Sales & check tab.' : 'Cancel this sale? Use this for mistakes. Its stock comes back.')) return;
-    call({ action: 'posVoid', day, sale, undo }).then(r => { if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (RQ.trim()) loadAllDays().then(findReceipt); if (r.revisitDays) { RV = r.revisitDays; drawTabs(); } if (TAB === 'unpaid') { UNPAID = UNPAID && UNPAID.filter(u => u.x.sale !== sale); drawUnpaid(); drawTabs(); loadUnpaid(); } else drawToday(); refreshStock(); toast(undo ? 'Sale back' : 'Sale cancelled'); }).catch(e => alert(e.message));
+    const src = [DAY].concat(ALLDAYS || []).find(d => d && (d.sales || []).some(s => s.sale === sale));
+    const x = src && src.sales.find(s => s.sale === sale), inDom = !!(x && x.kind === 'Sale' && x.items.some(i => i.item) && (x.dom || x.sent));
+    if (!undo && !confirm(TAB === 'unpaid' ? 'Cancel this unpaid sale? It comes off the "Not paid" list and its stock comes back. You can bring it back from the Sales & check tab.' : inDom ? 'Cancel this sale? It\'s already in Dom\'s sheet, so its rows there are deleted too. Its stock comes back.' : 'Cancel this sale? Use this for mistakes. Its stock comes back.')) return;
+    call({ action: 'posVoid', day, sale, undo }).then(r => { if (!DAY || !r.day || DAY.name === r.day.name) DAY = r.day; if (RQ.trim()) loadAllDays().then(findReceipt); if (r.revisitDays) { RV = r.revisitDays; drawTabs(); } if (TAB === 'unpaid') { UNPAID = UNPAID && UNPAID.filter(u => u.x.sale !== sale); drawUnpaid(); drawTabs(); loadUnpaid(); } else drawToday(); refreshStock(); toast(undo ? 'Sale back' + (inDom ? ' (send this day to Dom\'s sheet again to put it back there)' : '') : r.domGone ? 'Sale cancelled and taken out of Dom\'s sheet' : 'Sale cancelled'); if (r.domMiss) alert(r.domMiss); }).catch(e => alert(e.message));
   }
   function domSale(day, sale, on) {
     call({ action: 'posDom', day, sale, on }).then(r => { DAY = r.day; drawToday(); }).catch(e => { alert(e.message); drawToday(); });
