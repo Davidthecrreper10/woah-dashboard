@@ -947,15 +947,20 @@
       <div class="card"><div class="sub">One-off items with no product in Dom's sheet. Add each one to Dom's sheet by hand (pick the closest item, like a plushie), then tick it. Slushies and other non-stock things just get ticked.</div>
         <div class="dm-scroll"><table class="ck dons msx" style="margin-top:8px"><tr><th>In Dom's</th><th>Time</th><th>Item</th><th>Qty</th><th>Paid</th><th>Via</th><th>Sold by</th></tr>${m.map(x => `<tr class="${x.dom ? 'msdone' : ''}"><td>${admin ? `<input type="checkbox" ${x.dom ? 'checked' : ''} onchange="miscTick('${esc(day.name)}','${esc(x.sale)}',${x.row},this.checked)">` : x.dom ? '✓' : ''}</td><td>${esc(new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.product)}${x.discount ? ` <span class="sub">(−${rp(x.discount)})</span>` : ''}</td><td>${x.qty}</td><td>${rp(x.amount)}</td><td>${esc(x.pay)}</td><td>${esc(x.by)}</td></tr>`).join('')}
         <tr class="tot"><td></td><td>Total</td><td></td><td></td><td><b>${rp(tot)}</b></td><td colspan="2"></td></tr></table></div>
-        <button target="_self" style="margin-top:8px" onclick="copyMisc()">Copy the list</button></div>`;
+        <button target="_self" style="margin-top:8px" onclick="copyMisc()">Copy for Dom's sheet</button><div class="sub" style="margin-top:6px">Pastes the not-ticked ones in Dom's columns (date to receipt) with the item left empty. Click column A of his first empty row, paste, pick each item from his list: price, discount and total fill in by themselves. What it was is in the note.</div></div>`;
   }
   function miscTick(day, sale, row, on) {
     call({ action: 'posDom', day, sale, row, on }).then(r => { DAY = r.day; drawToday(); toast(on ? 'Ticked: in Dom\'s sheet' : 'Unticked'); }).catch(e => { alert(e.message); drawToday(); });
   }
+  /* rows shaped like Dom's "1. Daily sales" (A-K), item left blank to pick from his list; price, discount and total fill in once it's picked */
+  const MISC_VIA = { 'CASH': 'Cash', 'QRIS': 'QRIS', 'CARD (XENDIT)': 'Card', 'TRANSFER': 'Transfer', 'FOC': 'FOC' };
   function copyMisc() {
-    const m = dayMisc(DAY).filter(x => !x.dom), day = DAY.name;
-    const txt = ['Date\tTime\tItem\tQty\tPaid\tVia\tSold by\tReceipt'].concat(m.map(x => [day, new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), x.product, x.qty, x.amount, x.pay, x.by, x.sale].join('\t'))).join('\n');
-    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copied ' + m.length + ' not ticked yet')).catch(() => toast('Copy did not work on this phone'));
+    const m = dayMisc(DAY).filter(x => !x.dom);
+    const r = c => 'INDIRECT("' + c + '"&ROW())';
+    const F = '=IFNA(VLOOKUP(' + r('C') + ",'2. Sales sum report'!B:G,6,0),0)", H = '=' + r('F') + '*' + r('D') + '-' + r('G');
+    const txt = m.map(x => { const d = new Date(x.at);
+      return [d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), x.by, '', x.qty, '', F, '=' + r('F') + '*' + r('D') + '-' + x.amount, H, MISC_VIA[x.pay] || x.pay, x.product, x.sale].join('\t'); }).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copied ' + m.length + ': paste in column A of Dom\'s first empty row, then pick each item')).catch(() => toast('Copy did not work on this phone'));
   }
   /* all donations that day; Dom copies them by hand */
   function dayDonations(day) {
