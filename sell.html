@@ -161,7 +161,7 @@
   .paidline { padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 14px; }
   .keepch { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 14px; }
   .tot small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
-  .dons td, .dons th { text-align: left; } .dons tr.tot td { border-top: 2px solid var(--line); }
+  .dons td, .dons th { text-align: left; } .dons tr.msdone td { opacity: .5; } .msx { min-width: 560px; } .msx td, .msx th { white-space: nowrap; } .dons input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; } .dons tr.tot td { border-top: 2px solid var(--line); }
   .photo { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 2px dashed var(--warn); background: var(--warn-soft); text-align: left; font-size: 15px; font-weight: 600; cursor: pointer; }
   .photo.ok { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
   .photo input { width: 24px; height: 24px; flex: none; margin: 0; }
@@ -920,6 +920,7 @@
       ${day.sales.length ? '<div class="sub" style="margin:-4px 0 8px">Logged on the wrong day? Tick the sales and move them to the day they happened.</div>' : ''}
       <div class="ps-list">${day.sales.length ? day.sales.map(x => saleHTML(x, admin, day.name)).join('') : '<div class="card">No sales.</div>'}</div>
       ${MV.done ? `<div class="mvbar done in">✓ ${esc(MV.done)}</div>` : MV.sel.size && MV.day === day.name ? `<div class="mvbar ${MV.anim ? 'in' : ''}" id="mvbar"><b>${MV.sel.size} ticked</b><span>Move to</span><input type="date" value="${esc(MV.to)}" max="${mvToday()}" onchange="MV.to=this.value;MV.err=''"><button target="_self" class="primary" id="mvBtn" onclick="mvGo()">Move</button><button target="_self" onclick="MV.sel.clear();MV.err='';drawToday()">Clear</button>${MV.err ? `<div class="mverr">${esc(MV.err)}</div>` : ''}</div>` : ''}
+      ${miscHTML(day, admin)}
       ${donationsHTML(day)}
       <div class="ps-h">End-of-day check<span class="line"></span></div>
       <div class="card"><div class="sub">Count the cash box and check the QRIS / Xendit / bank apps, then type what you found. Differences show in red.</div>
@@ -932,6 +933,29 @@
         <div id="ckBtns">${ckBtnsHTML()}</div></div>
       <div class="ps-h">Send to Dom's sheet<span class="line"></span></div>
       <div class="card" id="domBox">${domBoxHTML(day, admin)}</div>`;
+  }
+  /* one-off items (no product in Dom's list): added to Dom's sheet by hand, then ticked */
+  function dayMisc(day) {
+    const out = [];
+    (day.sales || []).forEach(x => (x.items || []).forEach(i => { if (!i.cancelled && i.item === 'Miscellaneous') out.push({ at: x.at, sale: x.sale, row: i.row, product: i.product, qty: i.qty, amount: Number(i.amount) || 0, discount: i.discount, pay: x.pay, by: x.by, dom: i.dom }); }));
+    return out.sort((a, b) => (a.dom - b.dom) || new Date(a.at) - new Date(b.at));
+  }
+  function miscHTML(day, admin) {
+    const m = dayMisc(day); if (!m.length) return '';
+    const left = m.filter(x => !x.dom).length, tot = m.reduce((a, x) => a + x.amount, 0);
+    return `<div class="ps-h">Miscellaneous <b>${left ? left + ' to add' : m.length}</b><span class="line"></span></div>
+      <div class="card"><div class="sub">One-off items with no product in Dom's sheet. Add each one to Dom's sheet by hand (pick the closest item, like a plushie), then tick it. Slushies and other non-stock things just get ticked.</div>
+        <div class="dm-scroll"><table class="ck dons msx" style="margin-top:8px"><tr><th>In Dom's</th><th>Time</th><th>Item</th><th>Qty</th><th>Paid</th><th>Via</th><th>Sold by</th></tr>${m.map(x => `<tr class="${x.dom ? 'msdone' : ''}"><td>${admin ? `<input type="checkbox" ${x.dom ? 'checked' : ''} onchange="miscTick('${esc(day.name)}','${esc(x.sale)}',${x.row},this.checked)">` : x.dom ? '✓' : ''}</td><td>${esc(new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.product)}${x.discount ? ` <span class="sub">(−${rp(x.discount)})</span>` : ''}</td><td>${x.qty}</td><td>${rp(x.amount)}</td><td>${esc(x.pay)}</td><td>${esc(x.by)}</td></tr>`).join('')}
+        <tr class="tot"><td></td><td>Total</td><td></td><td></td><td><b>${rp(tot)}</b></td><td colspan="2"></td></tr></table></div>
+        <button target="_self" style="margin-top:8px" onclick="copyMisc()">Copy the list</button></div>`;
+  }
+  function miscTick(day, sale, row, on) {
+    call({ action: 'posDom', day, sale, row, on }).then(r => { DAY = r.day; drawToday(); toast(on ? 'Ticked: in Dom\'s sheet' : 'Unticked'); }).catch(e => { alert(e.message); drawToday(); });
+  }
+  function copyMisc() {
+    const m = dayMisc(DAY).filter(x => !x.dom), day = DAY.name;
+    const txt = ['Date\tTime\tItem\tQty\tPaid\tVia\tSold by\tReceipt'].concat(m.map(x => [day, new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), x.product, x.qty, x.amount, x.pay, x.by, x.sale].join('\t'))).join('\n');
+    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copied ' + m.length + ' not ticked yet')).catch(() => toast('Copy did not work on this phone'));
   }
   /* all donations that day; Dom copies them by hand */
   function dayDonations(day) {
