@@ -161,7 +161,7 @@
   .paidline { padding: 10px 12px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 14px; }
   .keepch { width: 100%; margin-top: 8px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 600; font-size: 14px; }
   .tot small { display: block; font-size: 11px; color: var(--muted); font-weight: 500; }
-  .dons td, .dons th { text-align: left; } .dons tr.msdone td { opacity: .5; } .msx { min-width: 560px; } .msx td, .msx th { white-space: nowrap; } .dons input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; } .dons tr.tot td { border-top: 2px solid var(--line); }
+  .dons td, .dons th { text-align: left; } .dons tr.msdone td { opacity: .5; } .msx { min-width: 640px; } .mspick { padding: 6px 8px; font-size: 13px; min-width: 220px; } .msx td, .msx th { white-space: nowrap; } .dons input[type=checkbox] { width: 18px; height: 18px; cursor: pointer; } .dons tr.tot td { border-top: 2px solid var(--line); }
   .photo { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 2px dashed var(--warn); background: var(--warn-soft); text-align: left; font-size: 15px; font-weight: 600; cursor: pointer; }
   .photo.ok { border-style: solid; border-color: var(--ok); background: var(--ok-soft); }
   .photo input { width: 24px; height: 24px; flex: none; margin: 0; }
@@ -933,34 +933,52 @@
         <div id="ckBtns">${ckBtnsHTML()}</div></div>
       <div class="ps-h">Send to Dom's sheet<span class="line"></span></div>
       <div class="card" id="domBox">${domBoxHTML(day, admin)}</div>`;
+    miscBtn();
   }
-  /* one-off items (no product in Dom's list): added to Dom's sheet by hand, then ticked */
+  /* one-off items (no product in Dom's list): pick Dom's item for each here, then they're sent like any other row */
+  let MISCITEMS = null, MISCPICK = {};
   function dayMisc(day) {
     const out = [];
     (day.sales || []).forEach(x => (x.items || []).forEach(i => { if (!i.cancelled && i.item === 'Miscellaneous') out.push({ at: x.at, sale: x.sale, row: i.row, product: i.product, qty: i.qty, amount: Number(i.amount) || 0, discount: i.discount, pay: x.pay, by: x.by, dom: i.dom }); }));
     return out.sort((a, b) => (a.dom - b.dom) || new Date(a.at) - new Date(b.at));
   }
+  function miscGuess(x) {
+    const p = String(x.product || '').toLowerCase();
+    if (/slush|sponge|throw|game|drink|food/.test(p)) return '-';
+    if (!MISCITEMS) return '';
+    const words = p.split(/[^a-z]+/).filter(w => w.length > 2 && !/^(plush|plushie|plushies|ray|the)$/.test(w));
+    if (!words.length) return '';
+    const each = x.qty ? x.amount / x.qty : x.amount;
+    let best = null;
+    MISCITEMS.forEach(it => { const n = it.name.toLowerCase(), flat = n.replace(/\s+/g, '');
+      const hit = words.filter(w => n.split(/[^a-z]+/).includes(w) || flat.includes(w)).length; if (!hit) return;
+      const sc = hit * 1e9 - Math.abs((it.price || 0) - each);
+      if (!best || sc > best.sc) best = { sc, name: it.name }; });
+    return best ? best.name : '';
+  }
   function miscHTML(day, admin) {
     const m = dayMisc(day); if (!m.length) return '';
-    const left = m.filter(x => !x.dom).length, tot = m.reduce((a, x) => a + x.amount, 0);
-    return `<div class="ps-h">Miscellaneous <b>${left ? left + ' to add' : m.length}</b><span class="line"></span></div>
-      <div class="card"><div class="sub">One-off items with no product in Dom's sheet. Add each one to Dom's sheet by hand (pick the closest item, like a plushie), then tick it. Slushies and other non-stock things just get ticked.</div>
-        <div class="dm-scroll"><table class="ck dons msx" style="margin-top:8px"><tr><th>In Dom's</th><th>Time</th><th>Item</th><th>Qty</th><th>Paid</th><th>Via</th><th>Sold by</th></tr>${m.map(x => `<tr class="${x.dom ? 'msdone' : ''}"><td>${admin ? `<input type="checkbox" ${x.dom ? 'checked' : ''} onchange="miscTick('${esc(day.name)}','${esc(x.sale)}',${x.row},this.checked)">` : x.dom ? '✓' : ''}</td><td>${esc(new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.product)}${x.discount ? ` <span class="sub">(−${rp(x.discount)})</span>` : ''}</td><td>${x.qty}</td><td>${rp(x.amount)}</td><td>${esc(x.pay)}</td><td>${esc(x.by)}</td></tr>`).join('')}
-        <tr class="tot"><td></td><td>Total</td><td></td><td></td><td><b>${rp(tot)}</b></td><td colspan="2"></td></tr></table></div>
-        <button target="_self" style="margin-top:8px" onclick="copyMisc()">Copy for Dom's sheet</button><div class="sub" style="margin-top:6px">Pastes the not-ticked ones in Dom's columns (date to receipt) with the item left empty. Click column A of his first empty row, paste, pick each item from his list: price, discount and total fill in by themselves. What it was is in the note.</div></div>`;
+    const left = m.filter(x => !x.dom), tot = m.reduce((a, x) => a + x.amount, 0);
+    if (admin && left.length && !MISCITEMS) loadMiscItems();
+    left.forEach(x => { if (MISCPICK[x.row] == null && MISCITEMS) MISCPICK[x.row] = miscGuess(x); });
+    const opts = sel => `<option value="" ${!sel ? 'selected' : ''}>Pick Dom's item…</option><option value="-" ${sel === '-' ? 'selected' : ''}>Not stock (slushie etc.): don't add</option>${(MISCITEMS || []).map(it => `<option value="${esc(it.name)}" ${sel === it.name ? 'selected' : ''}>${esc(it.name)}${it.price ? ' · ' + rp(it.price) : ''}</option>`).join('')}`;
+    return `<div class="ps-h">Miscellaneous <b>${left.length ? left.length + ' to add' : m.length}</b><span class="line"></span></div>
+      <div class="card"><div class="sub">One-off items with no product in Dom's sheet. Pick Dom's item for each (my guess is filled in, check it), then send. Price comes from his list and the difference goes in Discount, so the total stays what was paid. Slushies and other non-stock things: pick "Not stock".</div>
+        <div class="dm-scroll"><table class="ck dons msx" style="margin-top:8px"><tr><th>Time</th><th>Sold as</th><th>Qty</th><th>Paid</th><th>Via</th><th>${admin && left.length ? 'Dom\'s item' : 'In Dom\'s'}</th></tr>${m.map(x => `<tr class="${x.dom ? 'msdone' : ''}"><td>${esc(new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</td><td>${esc(x.product)}</td><td>${x.qty}</td><td>${rp(x.amount)}</td><td>${esc(x.pay)}</td><td>${x.dom ? '✓ done' : admin ? (MISCITEMS ? `<select class="ps-in mspick" onchange="MISCPICK[${x.row}]=this.value;miscBtn()">${opts(MISCPICK[x.row])}</select>` : '<span class="sub">Loading Dom\'s items…</span>') : ''}</td></tr>`).join('')}
+        <tr class="tot"><td>Total</td><td></td><td></td><td><b>${rp(tot)}</b></td><td colspan="2"></td></tr></table></div>
+        ${admin && left.length ? `<button target="_self" class="btn-main" id="msGo" style="width:100%;margin-top:10px" onclick="miscSend('${esc(day.name)}')">…</button>` : ''}</div>`;
   }
-  function miscTick(day, sale, row, on) {
-    call({ action: 'posDom', day, sale, row, on }).then(r => { DAY = r.day; drawToday(); toast(on ? 'Ticked: in Dom\'s sheet' : 'Unticked'); }).catch(e => { alert(e.message); drawToday(); });
+  function loadMiscItems() {
+    if (loadMiscItems.busy) return; loadMiscItems.busy = true;
+    call({ action: 'posMiscItems' }).then(r => { MISCITEMS = r.items || []; drawToday(); }).catch(e => toast(e.message)).finally(() => { loadMiscItems.busy = false; });
   }
-  /* rows shaped like Dom's "1. Daily sales" (A-K), item left blank to pick from his list; price, discount and total fill in once it's picked */
-  const MISC_VIA = { 'CASH': 'Cash', 'QRIS': 'QRIS', 'CARD (XENDIT)': 'Card', 'TRANSFER': 'Transfer', 'FOC': 'FOC' };
-  function copyMisc() {
-    const m = dayMisc(DAY).filter(x => !x.dom);
-    const r = c => 'INDIRECT("' + c + '"&ROW())';
-    const F = '=IFNA(VLOOKUP(' + r('C') + ",'2. Sales sum report'!B:G,6,0),0)", H = '=' + r('F') + '*' + r('D') + '-' + r('G');
-    const txt = m.map(x => { const d = new Date(x.at);
-      return [d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), x.by, '', x.qty, '', F, '=' + r('F') + '*' + r('D') + '-' + x.amount, H, MISC_VIA[x.pay] || x.pay, x.product, x.sale].join('\t'); }).join('\n');
-    (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => toast('Copied ' + m.length + ': paste in column A of Dom\'s first empty row, then pick each item')).catch(() => toast('Copy did not work on this phone'));
+  function miscPicked() { return DAY ? dayMisc(DAY).filter(x => !x.dom && MISCPICK[x.row]) : []; }
+  function miscBtn() { const b = document.getElementById('msGo'); if (!b) return; const n = miscPicked().length; b.disabled = !n; b.textContent = n ? `Send ${n} picked to Dom's sheet` : 'Pick items above'; }
+  function miscSend(day) {
+    const picks = miscPicked().map(x => ({ row: x.row, item: MISCPICK[x.row] })); if (!picks.length) return;
+    const b = document.getElementById('msGo'); if (b) { b.disabled = true; b.textContent = 'Sending…'; }
+    call({ action: 'posMiscSend', day, picks }).then(r => { picks.forEach(p => delete MISCPICK[p.row]); DAY = r.day; drawToday(); toast(`Sent ${r.sent} to Dom's sheet${r.ticked > r.sent ? ' · ' + (r.ticked - r.sent) + ' not stock, ticked' : ''}`); })
+      .catch(e => { alert(e.message); drawToday(); });
   }
   /* all donations that day; Dom copies them by hand */
   function dayDonations(day) {
