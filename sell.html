@@ -981,11 +981,11 @@
       <div style="margin-top:8px"><b>${wait}</b> ${wait === 1 ? 'row' : 'rows'} waiting to go to Dom's sheet${day.sentDom ? ` <span class="sub">· last sent: ${esc(day.sentDom)}</span>` : ''}</div>`;
     if (checkLocked(day)) return head + `<div class="warnline">🔒 Locked: the end-of-day check doesn't add up yet, so this day is in <b>To confirm</b>. Recount and save the check${admin ? ', or confirm the difference with a note' : ''}. Then it can be sent.</div>`;
     if (!admin) return head + `<div class="sub" style="margin-top:6px">An admin sends these after the end-of-day check.</div>`;
-    if (!DOMPREV || DOMPREV.day !== day.name) return head + (wait ? `<button target="_self" class="btn-main" style="width:100%;margin-top:12px" onclick="domPreview()">Check what will be sent…</button>` : '<div class="sub" style="margin-top:6px">Nothing to send right now.</div>');
+    if (!DOMPREV || DOMPREV.day !== day.name) return head + `<button target="_self" class="${wait ? 'btn-main' : ''}" style="width:100%;margin-top:12px" onclick="domPreview()">${wait ? 'Check what will be sent…' : 'Check Dom\'s sheet for missing rows'}</button>`;
     const p = DOMPREV;
     return head + `${p.warn.length ? `<div class="warnline">${p.warn.map(esc).join('<br>')}</div>` : ''}
       ${p.rows.length ? `<div class="dm-scroll"><table class="dm-tbl"><tr><th>Date</th><th>Sold by</th><th>Item (Dom's sheet)</th><th>Qty</th><th>Discount</th><th>Paid</th><th>Via</th><th>Note</th></tr>
-        ${p.rows.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.by)}</td><td>${esc(r.item)}${r.dup ? ' <span class="pill">already there</span>' : ''}</td><td class="n">${r.qty}</td><td class="n">${r.discount ? rp(r.discount) : ''}</td><td class="n">${rp(r.amount)}</td><td>${esc(r.via)}</td><td>${esc(r.note)}</td></tr>`).join('')}
+        ${p.rows.map(r => `<tr><td>${esc(r.date)}</td><td>${esc(r.by)}</td><td>${esc(r.item)}${r.dup ? ' <span class="pill">already there</span>' : ''}${r.lost ? ' <span class="pill warn">missing from Dom\'s sheet</span>' : ''}</td><td class="n">${r.qty}</td><td class="n">${r.discount ? rp(r.discount) : ''}</td><td class="n">${rp(r.amount)}</td><td>${esc(r.via)}</td><td>${esc(r.note)}</td></tr>`).join('')}
         <tr><td colspan="5"><b>Total</b></td><td class="n"><b>${rp(p.total)}</b></td><td colspan="2"></td></tr></table></div>` : '<div class="sub" style="margin-top:8px">Nothing to send.</div>'}
       ${p.skipped.length ? `<div class="dm-skip"><b>Left out (stay in our tracker):</b><br>${p.skipped.map(x => esc(x.label) + ' — ' + esc(x.why)).join('<br>')}</div>` : ''}
       ${p.already ? `<div class="dm-skip">${p.already} ${p.already === 1 ? 'row is' : 'rows are'} already in Dom's sheet.</div>` : ''}
@@ -993,7 +993,7 @@
   }
   function drawDomBox() { const el = document.getElementById('domBox'); if (el && DAY) el.innerHTML = domBoxHTML(DAY, ME && ME.role === 'full'); }
   function domPreview() {
-    const el = document.getElementById('domBox'), bt = el && el.querySelector('button.btn-main'); if (bt) { bt.disabled = true; bt.textContent = 'Checking…'; }
+    const el = document.getElementById('domBox'), bt = el && el.querySelector('button[onclick="domPreview()"]'); if (bt) { bt.disabled = true; bt.textContent = 'Checking…'; }
     call({ action: 'posDomSend', day: DAY.name }).then(r => { DOMPREV = r.preview; DAY = r.day || DAY; drawDomBox(); }).catch(e => { alert(e.message); drawDomBox(); });
   }
   function domSend() {
